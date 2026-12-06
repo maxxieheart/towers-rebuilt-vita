@@ -35,12 +35,16 @@ struct StateRule {              /* CStateRule, 0x38 bytes */
 typedef struct {                /* CAnimState, 0x14 bytes */
     int32_t id, anim;           /* +0x00, +0x04 */
     uint8_t flag;               /* +0x08 */
-    float f0c, f10;             /* +0x0c, +0x10 */
+    float speed;                /* +0x0c: the animation's speed (times the character's random speed) */
+    float max_time;             /* +0x10: after this long in the state INP_EXPIRED (0 = no limit) */
 } AnimState;
 
 typedef struct {                /* CBrainState, 0x10 bytes */
     int32_t id;                 /* +0x00 */
-    float f4, f8, f0c;          /* +0x04 = arg1, +0x08 = arg3, +0x0c = arg3 - arg2 */
+    float min_time;             /* +0x04 (AddBrainState's 1st number): after this long INP_BRAIN_MIN */
+    float max_time;             /* +0x08 (its 3rd): the state's time limit is drawn from
+                                 * max_time - max_time_range .. max_time */
+    float max_time_range;       /* +0x0c: its 3rd minus its 2nd */
 } BrainState;
 
 typedef struct {                /* CAnimTransition, 0x10 bytes */

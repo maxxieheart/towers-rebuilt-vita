@@ -111,8 +111,8 @@ void boulder_construct(Boulder *b)                                         /* 0x
     b->gravity = (float)((D)C_GRAV0 / C_WEIGHT);
     for (int k = 0; k < 4; k++) b->start_pos[k] = b->pos[k] = b->start_vel[k] = b->vel[k] = 0.0f;
     b->start_pos[3] = b->pos[3] = b->start_vel[3] = b->vel[3] = 1.0f;
-    b->f5c[0] = 1.0f; b->f5c[3] = 1.0f;
-    memcpy(b->axis, b->f5c, sizeof b->axis);
+    b->start_axis[0] = 1.0f; b->start_axis[3] = 1.0f;
+    memcpy(b->axis, b->start_axis, sizeof b->axis);
     for (int k = 0; k < 4; k++) b->start_rot[k] = b->rot[k] = 0.0f;
     b->start_rot[3] = b->rot[3] = 1.0f;
     b->push[3] = 1.0f;

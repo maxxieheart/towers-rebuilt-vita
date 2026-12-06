@@ -184,3 +184,18 @@ code only ever set it to 0, so the tests on it never pass in the original either
 
 Still open: the shop's `f598`, a row index into the table at 0x19d4b4 counted up by 0x6e5b0, which the
 port does not need yet.
+
+## Round 6
+
+| Old | New | Where | Why |
+|---|---|---|---|
+| `AnimState.f0c` | `speed` | +0x0c | The animation starts at this speed, times the character's random speed (animstate.c). |
+| `AnimState.f10` | `max_time` | +0x10 | After this long in the state the controller sends `INP_EXPIRED` (0 = no limit). |
+| `BrainState.f4` | `min_time` | +0x04 | After this long the brain controller sets input bit 3, `INP_BRAIN_MIN`. |
+| `BrainState.f8` | `max_time` | +0x08 | The state's time limit is drawn from `max_time - max_time_range` .. `max_time`. |
+| `BrainState.f0c` | `max_time_range` | +0x0c | `AddBrainState`'s third number minus its second. |
+| `PlayerStats.f70` | `max_experience` | +0x70 | Saved as the game's "max experience" (save offset 0x44); set with the experience when a hero starts. |
+| `Boulder.f5c` | `start_axis` | +0x5c | Copied into `axis` by the constructor, as `start_pos` / `pos` and the other start / now pairs. |
+
+`KillMeter.f1c`, `f30`, `f44`, `f58`: each is the fifth slot after a list of four (kill levels, tax,
+decay and get-hit rates); the game fills only four.

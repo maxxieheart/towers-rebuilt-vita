@@ -212,7 +212,7 @@ void stats_initialize(PlayerStats *s, int hero_index, int level)             /* 
         if ((v = dev_config(name))) memcpy(&prog_level_xp_mult[i], v, 4);
     }
     s->experience = 0;
-    s->f70 = 0;
+    s->max_experience = 0;
     s->mission_experience = 0;
     s->mission_max_experience = 0;
     s->enemies_killed = 0;
@@ -225,7 +225,7 @@ void stats_initialize(PlayerStats *s, int hero_index, int level)             /* 
     /* (the Xbox reads past the table for a level outside 0-9; the port takes 0) */
     s->experience = level >= 0 && level < 10 ? prog_advancement[level].experience : 0;
     if (level == 0 && (hero_index == 1 || hero_index == 2))
-        s->experience = s->skill_points = s->f70 = 0xf23;
+        s->experience = s->skill_points = s->max_experience = 0xf23;
     kmeter_init(&s->meter);
 }
 

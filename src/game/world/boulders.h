@@ -36,7 +36,8 @@ typedef struct {                /* ClBoulder, 0xc0 bytes on the Xbox */
     float pos[4];               /* +0x2c */
     float start_vel[4];         /* +0x3c */
     float vel[4];               /* +0x4c */
-    float f5c[4];               /* +0x5c */
+    float start_axis[4];        /* +0x5c: the spin axis at the start (copied into axis by the constructor;
+                                 * read nowhere else in the Xbox code) */
     float axis[4];              /* +0x6c: the spin axis */
     float start_spin;           /* +0x7c */
     float spin;                 /* +0x80 */

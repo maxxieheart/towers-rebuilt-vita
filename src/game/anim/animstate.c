@@ -123,7 +123,7 @@ void anim_state_set_machine(AnimStateController *c, AnimMachine *m, int state)
         if (c->actor)
             msg_anim_state_callback(&m->obj, c->actor, st->id, st->id, c->inputs, c->time_arg,
                                     c->obj_arg, 0, 9);
-        anim_ctl_set_next_anim(c->ctl, st->anim, 250, 0, st->f0c, st->flag, 0);
+        anim_ctl_set_next_anim(c->ctl, st->anim, 250, 0, st->speed, st->flag, 0);
     }
     c->time = 0.0f;
     c->machine = m;
@@ -137,7 +137,7 @@ void anim_state_force(AnimStateController *c, int state)
     c->state = state;
     const AnimState *st = state_of(c->machine, state);
     if (st) {
-        float speed = (float)(rand_speed(c->actor) * st->f0c);
+        float speed = (float)(rand_speed(c->actor) * st->speed);
         anim_ctl_set_next_anim(c->ctl, st->anim, 250, 0, speed, st->flag, 0);
     }
     anim_change_state_callbacks(c->machine, old, c->state, c->inputs, c->actor, c->time_arg,
@@ -163,7 +163,7 @@ void anim_state_update(AnimStateController *c, float dt)
     if (c->limit < (double)dt + t && !(c->locked & ((uint64_t)1 << 33)))
         c->inputs |= (uint64_t)1 << 33;
     const AnimState *st = state_of(c->machine, c->state);
-    if (st && st->f10 < c->time && st->f10 != 0.0f) anim_state_input(c, INP_EXPIRED);
+    if (st && st->max_time < c->time && st->max_time != 0.0f) anim_state_input(c, INP_EXPIRED);
 
     /* evaluate when the inputs changed; an off-screen character (not the player) only for
      * the inputs that matter off screen */
@@ -217,11 +217,11 @@ void anim_state_update(AnimStateController *c, float dt)
                     c->limit = (float)((double)tt * (double)0.001f);
                     int sync = anim_machine_trans_sync(c->machine, from, c->state);
                     float ftt = (float)anim_machine_trans_time(c->machine, from, c->state);
-                    int length = cut((double)ftt / (rand_speed(a) * st->f0c));
+                    int length = cut((double)ftt / (rand_speed(a) * st->speed));
                     float fst = (float)anim_machine_trans_start(c->machine, from, c->state);
-                    int start = cut((double)fst / (rand_speed(a) * st->f0c));
+                    int start = cut((double)fst / (rand_speed(a) * st->speed));
                     if (length < 0) length = 0;
-                    double sp = rand_speed(a) * st->f0c;
+                    double sp = rand_speed(a) * st->speed;
                     float speed = (float)sp;
                     if (sp < (double)0.1f || 10.0f < speed) speed = 1.0f;
                     animobj_set_next_anim(a, anim, 3, length, sync, speed, st->flag, start);

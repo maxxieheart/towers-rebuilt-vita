@@ -44,13 +44,13 @@ typedef struct {
     float value;                /* +0x04: 0 .. 100 */
     float decay;                /* +0x08: falls `decay` x the grade's rate a second (10) */
     float kill_levels[4];       /* +0x0c: __ABILITIES_KILL_LEVELS (80, 58, 25, 0) */
-    float f1c;                  /* +0x1c */
+    float f1c;                  /* +0x1c: a fifth slot after kill_levels[4] (cleared by initialize) */
     float tax_rates[4];         /* +0x20: __ABILITIES_TAX_RATES */
-    float f30;                  /* +0x30 (never written) */
+    float f30;                  /* +0x30: a fifth slot after tax_rates[4] (never written) */
     float decay_rates[4];       /* +0x34: __ABILITIES_DECAY_RATES (grade A..D) */
-    float f44;                  /* +0x44 (never written) */
+    float f44;                  /* +0x44: a fifth slot after decay_rates[4] (never written) */
     float gethit_rates[4];      /* +0x48: __ABILITIES_GETHIT_RATES */
-    float f58;                  /* +0x58 (never written) */
+    float f58;                  /* +0x58: a fifth slot after gethit_rates[4] (never written) */
     float perfect_time;         /* +0x5c: > 0 = "perfect" (the meter stays) */
     float perfect_duration;     /* +0x60: 10 s */
 } KillMeter;
@@ -61,7 +61,8 @@ typedef struct {
     int32_t skill_points;       /* +0x64: skill points earned in all */
     int32_t skill_base;         /* +0x68: taken off the mission's experience at Commit */
     int32_t experience;         /* +0x6c: banked experience */
-    int32_t f70;                /* +0x70 */
+    int32_t max_experience;     /* +0x70: saved as the game's "max experience" (save offset 0x44); set with
+                                 * the experience at a hero's start */
     int32_t pre_mission_level;  /* +0x74 */
     int32_t level;              /* +0x78: 0 .. 9 */
     uint8_t leveled_up;         /* +0x7c */

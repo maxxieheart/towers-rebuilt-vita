@@ -38,7 +38,7 @@ static int same_saved(const GameConfig *a, const GameConfig *b)
         if (memcmp(a->abilities[h].has, b->abilities[h].has, ABILITY_COUNT)) return 0;
         const PlayerStats *x = &a->stats[h], *y = &b->stats[h];
         if (x->experience != y->experience || x->skill_points != y->skill_points ||
-            x->pre_mission_level != y->pre_mission_level || x->f70 != y->f70) return 0;
+            x->pre_mission_level != y->pre_mission_level || x->max_experience != y->max_experience) return 0;
     }
     return 1;
 }
@@ -57,7 +57,7 @@ static void play_a_bit(void)
         s->experience = (int32_t)(rnd() % 200000);
         s->skill_points = (int32_t)(rnd() % 50000);
         s->pre_mission_level = (int32_t)(rnd() % 10);
-        s->f70 = (int32_t)(rnd() % 200000);
+        s->max_experience = (int32_t)(rnd() % 200000);
     }
     gcfg_set_fmv_played("roh1_1");
     gcfg_set_fmv_played("wea1_3");

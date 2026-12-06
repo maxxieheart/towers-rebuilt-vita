@@ -189,8 +189,8 @@ static int32_t anim_add_state(AnimMachine *m, int anim, int flag, float a, float
     s->id = m->nstates;
     s->anim = anim;
     s->flag = (uint8_t)flag;
-    s->f0c = a;
-    s->f10 = b;
+    s->speed = a;
+    s->max_time = b;
     m->states[m->nstates & 63] = s;
     return m->nstates++;
 }
@@ -221,9 +221,9 @@ static int32_t brain_add_state(BrainMachine *m, float a, float b, float c)
 {
     BrainState *s = level_alloc(sizeof *s);
     s->id = m->nstates;
-    s->f4 = a;
-    s->f8 = c;
-    s->f0c = c - b;
+    s->min_time = a;
+    s->max_time = c;
+    s->max_time_range = c - b;
     m->states[m->nstates & 63] = s;
     return m->nstates++;
 }

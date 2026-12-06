@@ -9,7 +9,7 @@
 
 static float state_limit(const BrainState *s)
 {
-    return s->f8 - s->f0c * sf_randf();
+    return s->max_time - s->max_time_range * sf_randf();
 }
 
 void brain_ctrl_init(BrainController *c)
@@ -43,7 +43,7 @@ void brain_ctrl_update(BrainController *c, float dt)
     if (actor_health(c->actor) < 1) c->inputs &= ~(uint64_t)4;
     c->time += dt;
     BrainState *s = c->machine->states[c->state & 63];
-    if (s->f4 < c->time && !(c->lockout & 8)) c->inputs |= 8;
+    if (s->min_time < c->time && !(c->lockout & 8)) c->inputs |= 8;
     if (c->limit < c->time && !(c->lockout & 0x10)) c->inputs |= 0x10;
 
     int result = 1, old = c->state;

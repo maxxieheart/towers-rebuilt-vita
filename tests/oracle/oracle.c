@@ -858,13 +858,13 @@ static int brain_ctrl_rounds(uint32_t *xbrain, int nb, int rounds, int *cases)
                 uint32_t ol = vm_u32(CTRL_VA), pt; memcpy(&pt, &c.time, 4);
                 int limit_ok = ol == pl;
                 if (!limit_ok) {
-                    /* the Xbox computes state.f8 - SfRandf() * state.f0c on the x87 in extended
+                    /* the Xbox computes state.max_time - SfRandf() * state.max_time_range on the x87 in extended
                      * precision, the PS2 (and the port) in single: accept the Xbox value when it
                      * is exactly the extended-precision result for the same random number */
                     BrainState *bs = m->states[c.state & 63];
                     long double r = (long double)(sf_rand_seed & 0x7FFFFFFFu) / 2147483648.0L;
-                    float xe = (float)((long double)bs->f8 - r * (long double)bs->f0c);
-                    float pe = bs->f8 - bs->f0c * ((float)(sf_rand_seed & 0x7FFFFFFFu) / 2147483648.0f);
+                    float xe = (float)((long double)bs->max_time - r * (long double)bs->max_time_range);
+                    float pe = bs->max_time - bs->max_time_range * ((float)(sf_rand_seed & 0x7FFFFFFFu) / 2147483648.0f);
                     uint32_t xeb, peb; memcpy(&xeb, &xe, 4); memcpy(&peb, &pe, 4);
                     if (ol == xeb && pl == peb) { limit_ok = 1; ctrl_ulp++; }
                 }
@@ -1210,8 +1210,8 @@ static int test_machine_build(const char *bundle, int eval_rounds)
             cmp_f(what, xs, (uint32_t)ps->id, &bad);
             cmp_f(what, xs + 4, (uint32_t)ps->anim, &bad);
             if (vm_base[xs + 8] != ps->flag && bad++ < 12) printf("    %s: state flag\n", what);
-            cmp_f(what, xs + 0xc, fb(ps->f0c), &bad);
-            cmp_f(what, xs + 0x10, fb(ps->f10), &bad);
+            cmp_f(what, xs + 0xc, fb(ps->speed), &bad);
+            cmp_f(what, xs + 0x10, fb(ps->max_time), &bad);
             nstates++;
         }
         for (int k = 0; k < m->nmasks && k < 64; k++) {
@@ -1255,9 +1255,9 @@ static int test_machine_build(const char *bundle, int eval_rounds)
             uint32_t xs = vm_u32(x + 0x178 + 4u * (uint32_t)s);
             BrainState *ps = m->states[s];
             cmp_f(what, xs, (uint32_t)ps->id, &bad);
-            cmp_f(what, xs + 4, fb(ps->f4), &bad);
-            cmp_f(what, xs + 8, fb(ps->f8), &bad);
-            cmp_f(what, xs + 0xc, fb(ps->f0c), &bad);
+            cmp_f(what, xs + 4, fb(ps->min_time), &bad);
+            cmp_f(what, xs + 8, fb(ps->max_time), &bad);
+            cmp_f(what, xs + 0xc, fb(ps->max_time_range), &bad);
             nstates++;
         }
         for (int k = 0; k < m->nmasks && k < 64; k++) {

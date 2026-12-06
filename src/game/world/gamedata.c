@@ -228,7 +228,7 @@ void gcfg_load_slot(int slot)                                                /* 
         s->experience = sg_rd32(slot, SG_EXPERIENCE + 4 * h);
         s->skill_points = sg_rd32(slot, SG_SKILL + 4 * h);
         s->pre_mission_level = sg_rd32(slot, SG_LEVEL + 4 * h);
-        s->f70 = sg_rd32(slot, SG_MAX_EXP + 4 * h);
+        s->max_experience = sg_rd32(slot, SG_MAX_EXP + 4 * h);
     }
 }
 
@@ -251,7 +251,7 @@ void gcfg_save_slot(int slot)                                                /* 
         sg_wr32(slot, SG_SKILL + 4 * h, s->skill_points);
         sg_wr32(slot, SG_LEVEL + 4 * h, s->pre_mission_level);
         sg_wr32(slot, SG_PROJECTILES + 4 * h, g->num_projectiles[h - 1]);
-        sg_wr32(slot, SG_MAX_EXP + 4 * h, s->f70);
+        sg_wr32(slot, SG_MAX_EXP + 4 * h, s->max_experience);
     }
 }
 

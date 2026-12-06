@@ -339,7 +339,7 @@ void brain_handle_message(Brain *b, int type, Msg *m)
         break;
     }
     case MSG_ANIM_TRIGGER: brain_ctrl_input(&b->ctrl, INP_BRAIN_LOOPED); break;
-    case 0x24: brain_ctrl_input(&b->ctrl, INP_LEADER_TOO_FAR_COMBAT); break;
+    case MSG_FOLLOW_LOST: brain_ctrl_input(&b->ctrl, INP_LEADER_TOO_FAR_COMBAT); break;
     case MSG_FOLLOW_FAR: {
         int side = leader_side(b);
         if (side <= 1) brain_ctrl_input(&b->ctrl, INP_LEADER_TOO_FAR_NONCOMBAT);

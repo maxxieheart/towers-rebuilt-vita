@@ -21096,8 +21096,7 @@ static Obj *pl_p(uint32_t x)
 /* ClPlayer's statics: the port's field, the Xbox's address, bytes */
 static const struct { void *p; uint32_t x; int n; const char *name; } pl_map[] = {
 #define M(f, a, n) { &f, a, n, #f }
-    M(player.pad, 0x43b0e0, 4), M(player.face_on_attack, 0x43b0e4, 1), M(player.f0e8, 0x43b0e8, 4),
-    M(player.f0ec, 0x43b0ec, 4), M(player.f0f0, 0x43b0f0, 4), M(player.f0f4, 0x43b0f4, 4), M(player.f0f8, 0x43b0f8, 4),
+    M(player.pad, 0x43b0e0, 4), M(player.face_on_attack, 0x43b0e4, 1),
     M(player.run_time, 0x43b0fc, 4), M(player.last_cam_stick_mag, 0x43b100, 4), M(player.f104, 0x43b104, 4),
     M(player.last_cam_stick_angle, 0x43b108, 4), M(player_state.last_camera_heading, 0x43b10c, 4),
     M(player_state.use_last_camera_heading, 0x43b110, 1), M(player.f111, 0x43b111, 1), M(player.use_exp_debug, 0x43b112, 1),
@@ -21108,7 +21107,7 @@ static const struct { void *p; uint32_t x; int n; const char *name; } pl_map[] =
     M(player.ignore_next_cut, 0x43b190, 1), M(player_perfect, 0x43b191, 1), M(player.freeze_time, 0x43b194, 4),
     M(player.easy, 0x43b198, 16), M(player.link_state, 0x43b1a8, 4), M(player.timed, 0x43b1b0, 4),
     M(player.timing, 0x43b1b4, 1), M(player.timer_1b8, 0x43b1b8, 4), M(player.paused, 0x43b1c0, 1),
-    M(player_acceptable_dist, 0x43b1c4, 4), M(player.unacceptable_dist, 0x43b1c8, 4), M(player.f1d4, 0x43b1d4, 1),
+    M(player_acceptable_dist, 0x43b1c4, 4), M(player.unacceptable_dist, 0x43b1c8, 4),
     M(player.walking, 0x43b1d8, 1), M(player.stick_held, 0x43b1dc, 4), M(player.stick_rest, 0x43b1e0, 4),
     M(player.last_stick_mag, 0x43b1e4, 4), M(player.infinite_missiles, 0x43b214, 1),
     M(player.always_devastating, 0x43b215, 1), M(player.send_easy, 0x43b216, 1), M(player.head_target_on, 0x43b217, 1),
@@ -21396,7 +21395,7 @@ static void pl_scramble(int quiet_brain)
     player.rumble = rnd() % 3 == 0 ? -1 : (int)(rnd() % 7);
     player.rumble_last = rnd() % 2 ? player.rumble : (int)(rnd() % 7) - 1;
     player.delayed_pfx = 0; player.target_pfx = 0; player.input_page = 0;
-    player.f0e8 = player.f0ec = player.f104 = (int32_t)(rnd() % 3);
+    player.f104 = (int32_t)(rnd() % 3);
     player.first_time = 0;
     player.display_targeting = (uint8_t)(rnd() % 2);   /* (no particle starts here: the Xbox's manager is empty) */
     player.two_pi = 6.2831855f;

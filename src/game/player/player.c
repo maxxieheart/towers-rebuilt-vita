@@ -127,18 +127,14 @@ void player_initialize(void)                                               /* 0x
     }
     world.player = NULL;
     /* the player camera (800 bytes, ClGameCameraObj's constructor 0x68700) is the camera code's */
-    player.f0e8 = 0;
-    player.f0ec = 0;
-    player.f0f0 = 0.0f;
-    player.f0f4 = 0.0f;
+    memset(player_force_obb, 0, sizeof player_force_obb);   /* smForceWeaponObbTestList, 0x43b0e8 - 0x43b0f8 */
     player.f104 = 0;
     player.f111 = 0;
     player.pad = 0;
     player_state.ranged_lock = 0;
     player_state.use_last_camera_heading = 0;
     player_set_paused(0);
-    player.f1d4 = 0;
-    player_attack_trigger = NULL;   /* (the same 0x43b1d4: the Xbox clears the whole dword, mov [0x43b1d4], ebx = 0) */
+    player_attack_trigger = NULL;   /* 0x43b1d4 */
     player.debug_target = NULL;
     player.ignore_next_cut = 0;
     player.mission_time = 0.0f;
@@ -154,7 +150,6 @@ void player_initialize(void)                                               /* 0x
     player.unacceptable_dist = 15.0f;
     player.use_exp_debug = 1;
     player.f_c60 = 1.0f;
-    player.f0f8 = 0.0f;
     player.time_since_blast = 10000.0f;
 }
 

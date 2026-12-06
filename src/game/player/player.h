@@ -64,13 +64,12 @@ enum {
 typedef struct {
     int32_t pad;                /* 0x43b0e0 smPadNum */
     uint8_t face_on_attack;     /* 0x43b0e4 smFaceOnAttack (1): knockback / attacks keep the camera mode 2 */
-    int32_t f0e8, f0ec;         /* 0x43b0e8 / 0x43b0ec (cleared by initialize) */
-    float f0f0, f0f4, f0f8;     /* 0x43b0f0 / 0x43b0f4 / 0x43b0f8 (cleared by initialize) */
+    /* 0x43b0e8 - 0x43b0f8: smForceWeaponObbTestList, five objects: player_force_obb (service.h) */
     float run_time;             /* 0x43b0fc: time the stick has been pushed to a run */
     float last_cam_stick_mag;   /* 0x43b100 smLastCameraLeftStickMagnitude */
-    int32_t f104;               /* 0x43b104 */
+    int32_t f104;               /* 0x43b104: cleared by initialize; read nowhere in the Xbox or PS2 code */
     float last_cam_stick_angle; /* 0x43b108 smLastCameraLeftStickAngle */
-    uint8_t f111;               /* 0x43b111 */
+    uint8_t f111;               /* 0x43b111: cleared by initialize; read nowhere in the Xbox or PS2 code */
     uint8_t use_exp_debug;      /* 0x43b112 smUseEXPDebug (1) */
     float render_dt[15];        /* 0x43b114 smRenderDt */
     float cam_lead;             /* 0x43b150: how far the camera leads a running hero (0 .. 2) */
@@ -90,7 +89,7 @@ typedef struct {
     uint8_t paused;             /* 0x43b1c0 mPausePlayer */
     float unacceptable_dist;    /* 0x43b1c8 unacceptableDist2Player (15) */
     uint8_t bow_charged;        /* 0x43b1d0: PlayerBowCharged (the hero's shot 1.5 times as fast) */
-    uint8_t f1d4;               /* 0x43b1d4 */
+    /* 0x43b1d4: SetPlayerOnAttackTrigger's object: player_attack_trigger */
     uint8_t walking;            /* 0x43b1d8: the footstep sound is on */
     float stick_held;           /* 0x43b1dc: time since the stick was pushed */
     float stick_rest;           /* 0x43b1e0: time since it was let go */

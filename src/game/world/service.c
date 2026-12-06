@@ -1472,8 +1472,8 @@ void brain_follow_handle(Service *s, Request *r)
     float d = sqrtf(dy * dy + dx * dx);
     struct Brain *b = r->u.brain_follow.brain;
     Obj *body = b->body;
-    int type = d < body->follow_close ? 0x20 : d < body->follow_near ? 0x22
-             : d < body->lose_dist ? 0x23 : 0x24;
+    int type = d < body->follow_close ? MSG_FOLLOW_CLOSE : d < body->follow_near ? MSG_FOLLOW_NEAR
+             : d < body->lose_dist ? MSG_FOLLOW_FAR : MSG_FOLLOW_LOST;
     msg_defer_simple(type, m, leader, 0);
     Obj *t = b->target;
     if (t) {

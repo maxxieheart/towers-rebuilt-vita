@@ -18,11 +18,11 @@ void rain_set_drop_alpha_range(float top, float bottom)                       /*
     level_weather.rain.drop_alpha_bottom = clamp01(bottom);
 }
 
-void rain_set_splash_alpha_range(float a, float b)                                        /* 0x4b910 */
+void rain_set_splash_alpha_range(float start, float end)                     /* 0x4b910 */
 {
     RainData *r = &level_weather.rain;
-    r->splash_alpha_start = clamp01(a);
-    r->splash_alpha_end = clamp01(b);
+    r->splash_alpha_start = clamp01(start);
+    r->splash_alpha_end = clamp01(end);
     r->splash_alpha_step = (float)(((double)r->splash_alpha_end - r->splash_alpha_start) / 0.5f);
 }
 

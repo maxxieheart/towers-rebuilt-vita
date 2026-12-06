@@ -372,7 +372,8 @@ void obj_set_alpha(Obj *o, float alpha);                    /* virtual SetAlpha 
 /* Message numbers (Msg.type). 0x00-0x18 are also the script events: a script object's handler
  * for message n is ClScriptVM's event n (scriptobj.c event_names: OnTrigger, OnSpawn, ...).
  * The higher ones are named after the PS2's MessageManager function that sends them, or after
- * what the port's handlers do with them; the numbers not listed are not certain yet. */
+ * what the port's handlers do with them; the numbers not listed are not certain yet (0x1a:
+ * CBrain::HandleMessage has a case for it, but the Xbox code never sends it with a fixed number). */
 enum {
     MSG_TRIGGER = 0x00,             /* OnTrigger(n): n in Msg.i0c */
     MSG_SPAWN = 0x01,               /* OnSpawn: a character comes (back) to life (Ressurect) */
@@ -407,6 +408,7 @@ enum {
     MSG_FOLLOW_CLOSE = 0x20,        /* to a brain: BrainFollowService, the leader is close */
     MSG_FOLLOW_NEAR = 0x22,         /* ... near */
     MSG_FOLLOW_FAR = 0x23,          /* ... far */
+    MSG_FOLLOW_LOST = 0x24,         /* ... farther than the body's lose_dist (the brain answers INP_LEADER_TOO_FAR_COMBAT) */
     MSG_FOLLOW_LEADER = 0x25,       /* to a brain: follow the sender (starts a BrainFollowService) */
     MSG_NO_PATH = 0x26,             /* to a brain: BrainGotoService found no path (counted in Brain.no_path_count) */
     MSG_YOUR_WEAPON_COLLIDED = 0x28, /* MessageManager::YourWeaponCollided: what the sender's weapon hit */

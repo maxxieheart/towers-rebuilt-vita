@@ -151,3 +151,22 @@ answers `INP_OPP_ATTACK`), 0x1d `MSG_SHOT_AT` (sent to whoever is fired at; the 
 **Not decided**: the player's `f0e8`-`f0f8`, `f104`, `f111`, `f1d4`. The Xbox and PS2 compilers
 store ClPlayer's values in different orders, and several unnamed PS2 values have the same size,
 so no pairing is certain.
+
+## Round 4 (the recompiled Xbox code, searched for each address)
+
+Searching the lifted Xbox code (`recomp/`, built from the user's `Default.xbe`) for the functions that
+read or write a fixed address settles what the PS2 decompile could not:
+
+- **The player's `f0e8`-`f0f8`** were `ClPlayer::smForceWeaponObbTestList` (PS2: 20 bytes), a list of
+  five objects: `ForcePlayerWeaponObbTestOn` / `Off` (0xafe10 / 0xafea0) add and remove, Weapon2World
+  (0xbe0d0) and `checkLaunchedCollision` (0xdad20) read them. The port keeps that list as
+  `player_force_obb[5]`; the five fields were a second, unused copy and are gone. `player_initialize`
+  now clears `player_force_obb` as the original's initialize (0x97b10) does.
+- **The player's `f1d4`** was the low byte of `player_attack_trigger` (0x43b1d4): gone.
+- **The player's `f104` and `f111`**: written by initialize only, read by nothing in the Xbox or the
+  PS2 code. They keep their names.
+- **Message 0x24** -> `MSG_FOLLOW_LOST`: BrainFollowService (0xb6330) sends it when the leader is
+  farther than the body's `lose_dist`; the brain answers `INP_LEADER_TOO_FAR_COMBAT`. **Message
+  0x1a**: the brain handles it, but no Xbox code sends it with a fixed number.
+- **Rain `f87c`**: written by ClRain::initialize only on the Xbox (the PS2's spawnSnowflake reads it).
+  **Wind `f9dc`**: read only by ClWind::tick (0x4d9f0), for the lens drops.

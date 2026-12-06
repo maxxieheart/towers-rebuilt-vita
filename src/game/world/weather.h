@@ -92,7 +92,7 @@ void rain_initialize(const WorldRain *rec);      /* ClRain::initialize (0x4c260)
 void wind_initialize(void);                      /* ClWind::initialize (0x4d940) */
 /* ClRain's setters (each value clamped to 0..1) */
 void rain_set_drop_alpha_range(float top, float bottom);
-void rain_set_splash_alpha_range(float a, float b);
+void rain_set_splash_alpha_range(float start, float end);
 void rain_set_color(float r, float g, float b);  /* 0x4b9b0 */
 
 /* the script commands' (the factors are of the rain's start values, also in snow) */

@@ -56,8 +56,9 @@ struct Brain {
     int32_t delay_input;        /* +0x110 */
     Obj *delay_target;          /* +0x114: added as a target when the delay runs out */
     int32_t followers;          /* +0x118: brains following the same leader (message 0x25) */
-    float f11c;                 /* +0x11c: 15 */
-    uint8_t b120;               /* +0x120 */
+    float f11c;                 /* +0x11c: 15 (the PS2's constructor: param[0x47]); the player's 0 (initAfterLoad);
+                                 * read nowhere in the PS2 code */
+    uint8_t b120;               /* +0x120: 1 for the heroes (actor_create.c); read nowhere in the PS2 brain code */
     float attackers;            /* +0x124: attack value of the actors attacking it (MaxAttackers' cap) */
     int32_t target_changes;     /* +0x128: FinalizeTarget counter (1000 at start) */
     float attackers_close;      /* +0x12c: attack value of the attackers within their +0x334 */

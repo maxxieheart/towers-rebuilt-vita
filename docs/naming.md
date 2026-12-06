@@ -211,3 +211,15 @@ decay and get-hit rates); the game fills only four.
   reads of +0x4ac belong to siege ladders and projectiles). Names kept, comments say so.
 - Not settled: the brain's `f11c` / `b120` (their Xbox offsets are shared with every object's `type`,
   so the search cannot tell them apart), the camera's `i0c`, the pickup record's `i20`.
+
+## Round 8
+
+- The brain's `f11c` (+0x11c): the PS2's CBrain constructor sets it to 15 (`param[0x47]`), the player's
+  `initAfterLoad` to 0; nothing in the PS2 code reads it. `b120` (+0x120): 1 for the heroes; nothing in
+  the PS2 brain code reads it (the +0x120 uses there are the character's MotionManager).
+- The camera's `i0c` (+0x0c): no ported camera function uses it; in the Xbox code +0x0c is mostly the
+  fourth word of copied vectors, so the search cannot single it out.
+
+What is still unnamed after eight rounds: these three, the pickup record's `i20`, the figure's `f28`,
+the pose's `f00`, message 0x1a, and the weather's `f87c` / `f9dc`. None of them is read by any ported
+code; naming them would take watching the original while it runs, or porting more of it.

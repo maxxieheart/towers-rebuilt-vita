@@ -210,7 +210,8 @@ typedef struct GameCamera {
     float fov;                  /* +0x000 */
     float fov_want;             /* +0x004 */
     int32_t sector;             /* +0x008 the camera's sector (-1 = unknown) */
-    int32_t i0c;                /* +0x00c */
+    int32_t i0c;                /* +0x00c: not used by any ported camera function (the Xbox code's +0x0c is
+                                 * mostly vectors' fourth words, so a search cannot single it out) */
     int32_t bard_sector;        /* +0x010 the cinematic camera's last sector */
     uint8_t bard;               /* +0x014 a cinematic (ClBard) drives the camera */
     CamModule *module;          /* +0x018 the current module */

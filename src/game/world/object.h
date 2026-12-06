@@ -170,7 +170,7 @@ struct Obj {
     struct AnimController *anim_ctl; /* +0x3d0 (PS2 and Xbox) */
     struct AnimStateController *anim_state; /* +0x3d8 (the CAnimStateController lives there) */
     int32_t f440;               /* +0x440: MSG_COLLIDED's +0x14 word (CAnimObj::HandleMessage; every
-                                 * ported sender passes 0) */
+                                 * ported sender passes 0); never read in the PS2 code */
     float anim_scale;           /* +0x444: the root movement's scale (1) */
     float hit_timer;            /* +0x448: seconds since the brain last heard of a hit animation */
     uint8_t is_flocker;         /* +0x465: one of a flock (CAnimObj::setIsFlocker); like +0x464, no messages */
@@ -191,14 +191,16 @@ struct Obj {
     /* CActor, Ressurect's */
     float turn_speed;           /* Xbox +0x308 (PS2 +0x30c): FaceZ's speed (twice that its
                                  * acceleration) */
-    int32_t f3b0;               /* Xbox +0x3b0 (PS2 +0x3bc): cleared by Ressurect */
+    int32_t f3b0;               /* Xbox +0x3b0 (PS2 +0x3bc): cleared by ClGameObj's constructor and Ressurect;
+                                 * never read in the PS2 code */
     struct Request *pathroom_req; /* +0x4a0: its Obj2PathroomCollisionService request */
     Obj *struck_by;             /* +0x4c0: what the last blow came with (a projectile when its flags
                                  * +0x114 bit 7); cleared by Ressurect */
     /* CActor, the water under it */
     float water_z;              /* +0x530: the water surface under it now, FLT_MAX = none */
     /* CActor, Init's */
-    int32_t f498;               /* +0x498: cleared by Init */
+    int32_t f498;               /* +0x498: cleared by CActor's constructor, Init and CBrain::StopFollowingLeader;
+                                 * never read in the PS2 code */
     uint8_t on_hud_meter;       /* +0x500: counted on Helm's Deep's meter (IncHelmsDeepHUD); cleared by Init */
     float bounds_pt[2][4];      /* Xbox +0x2cc / +0x2dc (PS2 +0x2d0 / +0x2e0): two points of its
                                  * bounding work (0x8d070), (0,0,0,1) after Init */
@@ -398,20 +400,27 @@ enum {
     MSG_NPC_DROPPED_OFF = 0x17,     /* OnNPCDroppedOff */
     MSG_BREAK_SHIELD = 0x18,        /* OnBreakShield */
     MSG_SCRIPT_EVENTS = 0x19,       /* (the number of script events) */
+    MSG_BEHIND_TARGET = 0x1b,       /* to a brain: it stands behind its target's back (RangeService; the brain answers
+                                     * INP_OPP_ATTACK) */
     MSG_SWUNG_AT = 0x1c,            /* to a brain: someone swung at it (CBrain::SwungAt) */
+    MSG_SHOT_AT = 0x1d,             /* to a brain: someone fired at it (the brain answers INP_SHOTAT) */
     MSG_FOLLOW_CLOSE = 0x20,        /* to a brain: BrainFollowService, the leader is close */
     MSG_FOLLOW_NEAR = 0x22,         /* ... near */
     MSG_FOLLOW_FAR = 0x23,          /* ... far */
     MSG_FOLLOW_LEADER = 0x25,       /* to a brain: follow the sender (starts a BrainFollowService) */
+    MSG_NO_PATH = 0x26,             /* to a brain: BrainGotoService found no path (counted in Brain.no_path_count) */
     MSG_YOUR_WEAPON_COLLIDED = 0x28, /* MessageManager::YourWeaponCollided: what the sender's weapon hit */
     MSG_COLLIDED_PATHROOM = 0x29,   /* MessageManager::CollidedPathroom */
     MSG_COLLIDED = 0x2b,            /* MessageManager::Collided with the world */
     MSG_ANIM_TRIGGER = 0x2d,        /* MessageManager::AnimCallBack: an animation's trigger fired */
     MSG_ATTACHMENT_UPDATE = 0x2e,   /* MessageManager::AttachmentUpdate: the parent moved */
     MSG_SET_ANIM_MACHINE = 0x30,    /* MessageManager::SetAnimMachine */
+    MSG_DETACHED = 0x2f,            /* taken off what it was attached to */
     MSG_SET_BRAIN_MACHINE = 0x31,   /* MessageManager::SetBrainMachine */
+    MSG_KNOCK_BACK = 0x32,          /* knocked back from the sender (the script's KnockBack) */
     MSG_BUMP = 0x33,                /* pushed back by the sender (Msg.i0c: the push) */
     MSG_BEGIN_DAMAGING = 0x34,      /* MessageManager::BeginDamaging */
+    MSG_END_DAMAGING = 0x35,        /* the damage box stops (the script's EndDamaging) */
     MSG_SINGLE_DAMAGE = 0x36,       /* MessageManager::SingleDamage */
 };
 struct Msg {

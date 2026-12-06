@@ -162,7 +162,7 @@ void range_handle(Service *s, Request *r)                                  /* 0x
         brain_ctrl_input(&b->ctrl, INP_CENTRAL_CONE);
         /* behind the target (more than 90 degrees off its heading): it hears about it */
         float d = wrap_pi(octant_heading(body->pos.x - t->pos.x, body->pos.y - t->pos.y) - t->rot.z);
-        if (1.5707964f <= fabsf(d)) msg_defer_simple(0x1b, body, t, 0);
+        if (1.5707964f <= fabsf(d)) msg_defer_simple(MSG_BEHIND_TARGET, body, t, 0);
     } else if (b->ac == 2 || b->ac == 1) {
         brain_ctrl_input(&b->ctrl, b->ac == 2 ? 7 : 8);
         b->last_seen[0] = t->pos.x; b->last_seen[1] = t->pos.y; b->last_seen[2] = t->pos.z;
@@ -411,7 +411,7 @@ void brain_goto_handle(Service *s, Request *r)                            /* 0x1
         pf->u.pathfind.from[2] = body->prev_pos.z; pf->u.pathfind.from[3] = 1.0f;
         memcpy(pf->u.pathfind.dest, tgt, 16);
         if (!pf->u.pathfind.have_path) {
-            msg_defer_simple(0x26, r->master, NULL, 0);
+            msg_defer_simple(MSG_NO_PATH, r->master, NULL, 0);
             return;
         }
         memcpy(r->u.brain_goto.dest, pf->u.pathfind.waypoint, 16);

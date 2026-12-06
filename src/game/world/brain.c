@@ -119,7 +119,7 @@ void brain_finalize_target(Brain *b)
         brain_ctrl_input(&b->ctrl, INP_TARGET_CHANGE);
         if (!b->target) brain_ctrl_input(&b->ctrl, INP_UNALERT);
         memcpy(b->last_target_pos, b->target_pos, sizeof b->target_pos);
-        b->b247 = 0;
+        b->no_path_count = 0;
     }
     b->target_changes++;
 }
@@ -326,10 +326,10 @@ void brain_handle_message(Brain *b, int type, Msg *m)
     }
     if (b->flags & BRAIN_DEAF) return;
     switch (type) {
-    case 0x26: {
-        b->b247++;
+    case MSG_NO_PATH: {
+        b->no_path_count++;
         Request *a = b->aux_req;
-        if ((int8_t)b->b247 < 0x15 || !a || a->u.pathfind.goal != b->final_target) {
+        if ((int8_t)b->no_path_count < 0x15 || !a || a->u.pathfind.goal != b->final_target) {
             brain_ctrl_input(&b->ctrl, INP_RECOVERED);
         } else {
             b->keep_flag = 1;
@@ -355,9 +355,9 @@ void brain_handle_message(Brain *b, int type, Msg *m)
             side_input(b, leader_side(b));
         }
         break;
-    case 0x1d: delay_input(b, 9, 10, m->sender); break;
+    case MSG_SHOT_AT: delay_input(b, 9, 10, m->sender); break;
     case MSG_SWUNG_AT: brain_swung_at(b, m->sender); break;
-    case 0x1b:
+    case MSG_BEHIND_TARGET:
         if (b->target) delay_input(b, 0x14, 0x14, NULL);
         break;
     case 0x1a:

@@ -115,3 +115,39 @@ sender sets to 0), `f3b0` and `f498` (only set or cleared, never read), `Brain.f
 `actor_bindings_combat.c`, `actor_bindings_brain.c`, `actor_bindings_anim.c` and
 `actor_bindings_bosses.c`. The helpers they share are declared in
 `actor_bindings_internal.h`.
+
+## Round 3 (checked in the PS2 decompile)
+
+**Rain and wind** (`RainData`, `WindData`; PS2 `ClRain::smData` 0x55d640 / `ClWind::smData` 0x55e320, the
+same layout as the Xbox's):
+
+| Old | New | Xbox | Why |
+|---|---|---|---|
+| `f858` | `splash_interval` | 0x40f858 | `ClRain::tick` spawns a splash each time this many seconds pass. |
+| `f85c`, `f860` | `splash_alpha_start`, `splash_alpha_end` | 0x40f85c / 0x40f860 | Set together (0x4b910, clamped 0..1); `drawSplashes` takes the start and the step. |
+| `f864` | `splash_alpha_step` | 0x40f864 | (end - start) / 0.5: the change a second over a splash's half second. |
+| `rain_set_4b910` | `rain_set_splash_alpha_range` | 0x4b910 | Sets the three above. |
+| `f878` | `flake_interval` | 0x40f878 | `ClRain::tick` spawns a snowflake each time this many seconds pass. |
+| `f88c` | `wind_scale` | 0x40f88c | `drawDrops` / `drawSnowDrops` multiply the wind vector by it. |
+| `f8ac`, `f8b0` | `spawn_center_on`, `spawn_center` | 0x40f8ac / 0x40f8b0 | `ClRain::setSpawnCenter(on, point)` writes them; `tick` uses the point while on. |
+| `f8e0` | `last_camera_pos` | 0x40f8e0 | `tick` measures the camera's move from it and stores the new place. |
+| `f9e0` | `lens_drop_rate` | 0x40f9e0 | `ClWind::tick`: 60 x the gust, falling 20 a second, passed to `ClLenseWater::setRate`. |
+| `f9e4` | `gust_rain` | 0x40f9e4 | `ClWind::tick` sets it when a gust over 0.6 turns the rain heavy. |
+
+Kept: `f87c` (snow 10, packed beside the wind's strength in `spawnSnowflake`) and `f9dc` (0.6,
+`setRate`'s second value): their meaning is not shown.
+
+**Brain**: `b247` -> `no_path_count` (+0x247): counts `MSG_NO_PATH`, cleared by `FinalizeTarget`.
+
+**Messages**: 0x1b `MSG_BEHIND_TARGET` (RangeService, when the body stands behind its target; the brain
+answers `INP_OPP_ATTACK`), 0x1d `MSG_SHOT_AT` (sent to whoever is fired at; the brain answers
+`INP_SHOTAT`), 0x26 `MSG_NO_PATH` (BrainGotoService found no path), 0x2f `MSG_DETACHED`, 0x32
+`MSG_KNOCK_BACK` (the script's KnockBack), 0x35 `MSG_END_DAMAGING` (the script's EndDamaging).
+
+**Written but never read** in the PS2 code (so the original does nothing with them): `Obj.f3b0`
+(cleared by ClGameObj's constructor and Ressurect), `f440` (set from `MSG_COLLIDED`), `f498`
+(cleared by CActor's constructor, Init and CBrain::StopFollowingLeader). Their names stay.
+
+**Not decided**: the player's `f0e8`-`f0f8`, `f104`, `f111`, `f1d4`. The Xbox and PS2 compilers
+store ClPlayer's values in different orders, and several unnamed PS2 values have the same size,
+so no pairing is certain.

@@ -36,26 +36,30 @@ typedef struct RainData {
     void *a_buf, *a_next;       /* 0x40f848 / 0x40f84c: a_count x 0x30 bytes */
     int32_t b_count;            /* 0x40f850: rain 0x80 (splashes), snow 0 */
     int32_t b_used;             /* 0x40f854 */
-    float f858;                 /* rain 0.0005 */
-    float f85c, f860, f864;     /* 0x4b910 (clamped): rain 0.125, 0, (f860 - f85c) / 0.5 */
+    float splash_interval;      /* 0x40f858: seconds between splashes (ClRain::tick); rain 0.0005 */
+    float splash_alpha_start, splash_alpha_end; /* 0x40f85c / 0x40f860: a splash's alpha as it appears and as it
+                                 * ends (0x4b910, each clamped to 0..1): rain 0.125, 0 */
+    float splash_alpha_step;    /* 0x40f864: (end - start) / 0.5, the change a second over a splash's half second */
     void *b_buf, *b_next;       /* 0x40f868 / 0x40f86c: rain 0x1600 bytes */
     int32_t c_count;            /* 0x40f870: snow 0x80 */
     int32_t c_used;             /* 0x40f874 */
-    float f878, f87c;           /* snow 0.01 / 10 */
+    float flake_interval;       /* 0x40f878: seconds between snowflakes (ClRain::tick); snow 0.01 */
+    float f87c;                 /* 0x40f87c: snow 10; spawnSnowflake packs it beside the wind's strength */
     void *c_buf, *c_next;       /* 0x40f880 / 0x40f884: snow 0x1800 bytes */
     float spawn_radius;         /* 0x40f888: setSpawnRadius (getDefaultDropSpawnRadius 60); snow 45 */
-    float f88c;                 /* 3 */
+    float wind_scale;           /* 0x40f88c: the wind's push on the drops and flakes (drawDrops / drawSnowDrops); 3 */
     float color[3];             /* 0x40f890: ClRain::setColor 0x4b9b0, 0.8 each (clamped) */
     int32_t on;                 /* 0x40f89c: 1 */
     int32_t kind;               /* 0x40f8a0: getRainEffectType (0 rain, 1 snow) */
     /* 0x40f8a4 / 0x40f8a8: the snow's textures (getSnowTexture 0x44180 / getSnowflakeTexture
      * 0x441b0: pointers into the world's texture list on the Xbox; here the indices, -1 none) */
     int32_t snow_texture, snowflake_texture;
-    int32_t f8ac;               /* 0 */
-    float f8b0[4];              /* 0, 0, 0, 1 */
+    int32_t spawn_center_on;    /* 0x40f8ac: setSpawnCenter(on, point): snow falls around `spawn_center` instead of the
+                                 * camera; 0 */
+    float spawn_center[4];      /* 0x40f8b0: 0, 0, 0, 1 */
     float delta[4];             /* 0x40f8c0: rain only, getRainDelta 0x43f40 = 0, 0, -1, 1 */
     float offset_dir[4];        /* 0x40f8d0: rain only, 0.1, 0.1, -0.9899, 1 */
-    float f8e0[4];              /* 0, 0, 0, 1 */
+    float last_camera_pos[4];   /* 0x40f8e0: the camera's place at the last tick (the drops move with it); 0, 0, 0, 1 */
     void *d_buf, *e_buf;        /* 0x40f8f0 / 0x40f8f4: rain 0xc000 / 0x5000 bytes */
     void *f_buf;                /* 0x40f8f8: snow 0xa00 bytes */
 } RainData;
@@ -63,7 +67,9 @@ typedef struct RainData {
 typedef struct WindData {       /* ClWind::smData (0x40f9a8, 16 words) */
     float w[12];                /* 0x40f9a8 - 0x40f9d4 */
     int32_t on;                 /* 0x40f9d8: 1 */
-    float f9dc, f9e0, f9e4;     /* 0.6, 0, 0 */
+    float f9dc;                 /* 0x40f9dc: 0.6, ClLenseWater::setRate's second value (its meaning is not known) */
+    float lens_drop_rate;       /* 0x40f9e0: drops on the camera lens: 60 x a gust's strength, falling 20 a second after */
+    float gust_rain;            /* 0x40f9e4: a gust over 0.6 turned the rain heavy (ClRain::setMode; an int on the PS2) */
 } WindData;
 
 typedef struct LevelWeather {
@@ -86,7 +92,7 @@ void rain_initialize(const WorldRain *rec);      /* ClRain::initialize (0x4c260)
 void wind_initialize(void);                      /* ClWind::initialize (0x4d940) */
 /* ClRain's setters (each value clamped to 0..1) */
 void rain_set_drop_alpha_range(float top, float bottom);
-void rain_set_4b910(float a, float b);
+void rain_set_splash_alpha_range(float a, float b);
 void rain_set_color(float r, float g, float b);  /* 0x4b9b0 */
 
 /* the script commands' (the factors are of the rain's start values, also in snow) */

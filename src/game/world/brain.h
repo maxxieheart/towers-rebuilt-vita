@@ -72,7 +72,9 @@ struct Brain {
     uint8_t force_new;          /* +0x244 */
     uint8_t delay_repeat;       /* +0x245: repeat the delayed input once more */
     uint8_t delay_fired;        /* +0x246 */
-    uint8_t b247;               /* +0x247: counts message 0x26 */
+    uint8_t no_path_count;      /* +0x247: MSG_NO_PATH messages since FinalizeTarget; below 0x15 each one gives
+                                 * INP_RECOVERED, from 0x15 on (its path search still aiming at its final
+                                 * target) it sets keep_flag / force_new and keep_time -1 instead */
 };
 
 extern float player_acceptable_dist;   /* ClPlayer::acceptableDist2Player (set at run time) */

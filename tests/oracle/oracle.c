@@ -1063,7 +1063,7 @@ static int brain_update_rounds(uint32_t *xbrain, int nb, int rounds, int *cases)
                                                 b.weighting.obj == &lead ? XLEAD_VA : 0u) &&
                          close_f(rd_f(XB + 0x140), b.weighting.valid, 1e-6f) &&
                          close_f(rd_f(XB + 0x144), b.weighting.invalid, 1e-6f) &&
-                         vm_base[XB + 0x23f] == b.b247 && vm_base[XB + 0x23b] == b.keep_flag &&
+                         vm_base[XB + 0x23f] == b.no_path_count && vm_base[XB + 0x23b] == b.keep_flag &&
                          vm_base[XB + 0x23c] == b.force_new &&
                          close_f(rd_f(XB + 0xa4), b.target_value, 1e-6f) && vm_i32(XB + 0xac) == b.ac &&
                          close_f(rd_f(XB + 0xb0), b.b0, 1e-6f) && vm_i32(XB + 0x120) == b.target_changes;
@@ -1076,12 +1076,12 @@ static int brain_update_rounds(uint32_t *xbrain, int nb, int rounds, int *cases)
                 }
                 if (!ok && bad < 10)
                     printf("    after message %02x from %d: leader %08x/%d attacker %08x/%d wobj %08x/%d "
-                           "wv %g/%g wi %g/%g b247 %d/%d keep %d/%d force %d/%d tv %g/%g ac %d/%d b0 %g/%g tc %d/%d\n",
+                           "wv %g/%g wi %g/%g no_path_count %d/%d keep %d/%d force %d/%d tv %g/%g ac %d/%d b0 %g/%g tc %d/%d\n",
                            last_mt, last_ms, vm_u32(XB + 0xb4), b.leader == &lead ? 2 : b.leader == &player ? 1 : 0,
                            vm_u32(XB + 0xa0), b.attacker == &tgt ? 0 : b.attacker == &player ? 1 : b.attacker == &lead ? 2 : -1,
                            vm_u32(XB + 0x134), b.weighting.obj == &tgt ? 0 : b.weighting.obj == &player ? 1 : b.weighting.obj == &lead ? 2 : -1,
                            rd_f(XB + 0x140), b.weighting.valid, rd_f(XB + 0x144), b.weighting.invalid,
-                           vm_base[XB + 0x23f], b.b247, vm_base[XB + 0x23b], b.keep_flag, vm_base[XB + 0x23c], b.force_new,
+                           vm_base[XB + 0x23f], b.no_path_count, vm_base[XB + 0x23b], b.keep_flag, vm_base[XB + 0x23c], b.force_new,
                            rd_f(XB + 0xa4), b.target_value, vm_i32(XB + 0xac), b.ac, rd_f(XB + 0xb0), b.b0,
                            vm_i32(XB + 0x120), b.target_changes);
                 if (!ok) {
@@ -10517,7 +10517,7 @@ static void td_put(int i)
         }
     }
     vm_base[B + 0x238] = (uint8_t)b->set_index; vm_base[B + 0x239] = b->lost; vm_base[B + 0x23a] = b->targets_player;
-    vm_base[B + 0x23b] = b->keep_flag; vm_base[B + 0x23c] = b->force_new; vm_base[B + 0x23f] = b->b247;
+    vm_base[B + 0x23b] = b->keep_flag; vm_base[B + 0x23c] = b->force_new; vm_base[B + 0x23f] = b->no_path_count;
 }
 
 static void td_rnd_weighting(TargetWeighting *w, int n)
@@ -10557,7 +10557,7 @@ static int td_cmp(int n)
             { td_bad = "attackers"; return i; }
         if (vm_i32(B + 0x120) != b->target_changes || !close_f(rd_f(B + 0x128), b->keep_time, 0) ||
             vm_base[B + 0x23a] != b->targets_player || vm_base[B + 0x23b] != b->keep_flag ||
-            vm_base[B + 0x23c] != b->force_new || vm_base[B + 0x23f] != b->b247) { td_bad = "finalize fields"; return i; }
+            vm_base[B + 0x23c] != b->force_new || vm_base[B + 0x23f] != b->no_path_count) { td_bad = "finalize fields"; return i; }
         if (get64(B + 0x30) != b->ctrl.inputs) { td_bad = "controller inputs"; return i; }
     }
     if (td_ix(vm_u32(XP_CLOSEST)) != td_ip(player_state.closest_enemy) ||
@@ -14328,7 +14328,7 @@ static const AbField ab_fields[] = {
     ABB("target kind", 0x0ac, 4, ac, ABK_SMALL), ABB("fitness", 0x0b0, 4, b0, ABK_FLOAT),
     ABB("keep time", 0x128, 4, keep_time, ABK_FLOAT), ABB("target changes", 0x120, 4, target_changes, ABK_SMALL),
     ABB("keep flag", 0x23b, 1, keep_flag, ABK_BIT), ABB("force new", 0x23c, 1, force_new, ABK_BIT),
-    ABB("b247", 0x23f, 1, b247, ABK_BIT), ABB("target pos x", 0x0c8, 4, target_pos[0], ABK_FLOAT),
+    ABB("no_path_count", 0x23f, 1, no_path_count, ABK_BIT), ABB("target pos x", 0x0c8, 4, target_pos[0], ABK_FLOAT),
     ABB("target pos w", 0x0d4, 4, target_pos[3], ABK_FLOAT), ABB("last target pos x", 0x0d8, 4, last_target_pos[0], ABK_FLOAT),
     ABB("last target pos w", 0x0e4, 4, last_target_pos[3], ABK_FLOAT),
     ABB("delay time", 0x100, 4, delay_time, ABK_FLOAT), ABB("weighting time", 0x104, 4, weighting_time, ABK_FLOAT),
@@ -18780,13 +18780,13 @@ static const char *wx_compare(void)
         { 0x40f818, &level_weather.delta_time, 'f' },
         { 0x40f830, &r->a_count, 'i' }, { 0x40f834, &r->a_used, 'i' }, { 0x40f838, &r->drop_interval, 'f' }, { 0x40f83c, &r->drop_speed, 'f' },
         { 0x40f840, &r->drop_alpha_top, 'f' }, { 0x40f844, &r->drop_alpha_bottom, 'f' }, { 0x40f848, &r->a_buf, 'p' }, { 0x40f84c, &r->a_next, 'p' },
-        { 0x40f850, &r->b_count, 'i' }, { 0x40f854, &r->b_used, 'i' }, { 0x40f858, &r->f858, 'f' }, { 0x40f85c, &r->f85c, 'f' },
-        { 0x40f860, &r->f860, 'f' }, { 0x40f864, &r->f864, 'f' }, { 0x40f868, &r->b_buf, 'p' }, { 0x40f86c, &r->b_next, 'p' },
-        { 0x40f870, &r->c_count, 'i' }, { 0x40f874, &r->c_used, 'i' }, { 0x40f878, &r->f878, 'f' }, { 0x40f87c, &r->f87c, 'f' },
-        { 0x40f880, &r->c_buf, 'p' }, { 0x40f884, &r->c_next, 'p' }, { 0x40f888, &r->spawn_radius, 'f' }, { 0x40f88c, &r->f88c, 'f' },
+        { 0x40f850, &r->b_count, 'i' }, { 0x40f854, &r->b_used, 'i' }, { 0x40f858, &r->splash_interval, 'f' }, { 0x40f85c, &r->splash_alpha_start, 'f' },
+        { 0x40f860, &r->splash_alpha_end, 'f' }, { 0x40f864, &r->splash_alpha_step, 'f' }, { 0x40f868, &r->b_buf, 'p' }, { 0x40f86c, &r->b_next, 'p' },
+        { 0x40f870, &r->c_count, 'i' }, { 0x40f874, &r->c_used, 'i' }, { 0x40f878, &r->flake_interval, 'f' }, { 0x40f87c, &r->f87c, 'f' },
+        { 0x40f880, &r->c_buf, 'p' }, { 0x40f884, &r->c_next, 'p' }, { 0x40f888, &r->spawn_radius, 'f' }, { 0x40f88c, &r->wind_scale, 'f' },
         { 0x40f890, &r->color[0], 'f' }, { 0x40f894, &r->color[1], 'f' }, { 0x40f898, &r->color[2], 'f' },
         { 0x40f89c, &r->on, 'i' }, { 0x40f8a0, &r->kind, 'i' }, { 0x40f8a4, &r->snow_texture, 't' },
-        { 0x40f8a8, &r->snowflake_texture, 't' }, { 0x40f8ac, &r->f8ac, 'i' },
+        { 0x40f8a8, &r->snowflake_texture, 't' }, { 0x40f8ac, &r->spawn_center_on, 'i' },
         { 0x40f8f0, &r->d_buf, 'p' }, { 0x40f8f4, &r->e_buf, 'p' }, { 0x40f8f8, &r->f_buf, 'p' },
     };
     for (size_t i = 0; i < sizeof F / sizeof F[0]; i++) {
@@ -18809,7 +18809,7 @@ static const char *wx_compare(void)
     if ((vm_u32(0x40f84c) != vm_u32(0x40f848)) != (r->a_next != r->a_buf) ||
         (vm_u32(0x40f86c) != vm_u32(0x40f868)) != (r->b_next != r->b_buf) ||
         (vm_u32(0x40f884) != vm_u32(0x40f880)) != (r->c_next != r->c_buf)) return "buffer next";
-    const float *v[4] = { r->f8b0, r->delta, r->offset_dir, r->f8e0 };
+    const float *v[4] = { r->spawn_center, r->delta, r->offset_dir, r->last_camera_pos };
     for (int j = 0; j < 4; j++)
         for (int k = 0; k < 4; k++)
             if (vm_u32(0x40f8b0u + 0x10u * (uint32_t)j + 4u * (uint32_t)k) != fb(v[j][k])) {
@@ -18832,17 +18832,17 @@ static void wx_scramble(void)
         { 0x40f818, &level_weather.delta_time },
         { 0x40f830, &r->a_count }, { 0x40f834, &r->a_used }, { 0x40f838, &r->drop_interval }, { 0x40f83c, &r->drop_speed },
         { 0x40f840, &r->drop_alpha_top }, { 0x40f844, &r->drop_alpha_bottom }, { 0x40f850, &r->b_count }, { 0x40f854, &r->b_used },
-        { 0x40f858, &r->f858 }, { 0x40f85c, &r->f85c }, { 0x40f860, &r->f860 }, { 0x40f864, &r->f864 },
-        { 0x40f870, &r->c_count }, { 0x40f874, &r->c_used }, { 0x40f878, &r->f878 }, { 0x40f87c, &r->f87c },
-        { 0x40f888, &r->spawn_radius }, { 0x40f88c, &r->f88c }, { 0x40f890, &r->color[0] }, { 0x40f894, &r->color[1] },
-        { 0x40f898, &r->color[2] }, { 0x40f89c, &r->on }, { 0x40f8a0, &r->kind }, { 0x40f8ac, &r->f8ac },
+        { 0x40f858, &r->splash_interval }, { 0x40f85c, &r->splash_alpha_start }, { 0x40f860, &r->splash_alpha_end }, { 0x40f864, &r->splash_alpha_step },
+        { 0x40f870, &r->c_count }, { 0x40f874, &r->c_used }, { 0x40f878, &r->flake_interval }, { 0x40f87c, &r->f87c },
+        { 0x40f888, &r->spawn_radius }, { 0x40f88c, &r->wind_scale }, { 0x40f890, &r->color[0] }, { 0x40f894, &r->color[1] },
+        { 0x40f898, &r->color[2] }, { 0x40f89c, &r->on }, { 0x40f8a0, &r->kind }, { 0x40f8ac, &r->spawn_center_on },
     };
     for (size_t i = 0; i < sizeof W / sizeof W[0]; i++) {
         uint32_t w = fb(rnd_range(-50, 50));
         memcpy(W[i].p, &w, 4);
         vm_w32(W[i].va, w);
     }
-    float *v[4] = { r->f8b0, r->delta, r->offset_dir, r->f8e0 };
+    float *v[4] = { r->spawn_center, r->delta, r->offset_dir, r->last_camera_pos };
     for (int j = 0; j < 4; j++)
         for (int k = 0; k < 4; k++) {
             v[j][k] = rnd_range(-5, 5);
@@ -18905,7 +18905,7 @@ static int test_weather(const char *bundle, int rounds)
             uint32_t a2[3] = { fb(a), fb(b2), fb(c) };
             int which = (int)(rnd() % 3);
             if (which == 0) { call_cdecl(recomp_lookup(0x0004B890u), 2, a2); rain_set_drop_alpha_range(a, b2); }
-            else if (which == 1) { call_cdecl(recomp_lookup(0x0004B910u), 2, a2); rain_set_4b910(a, b2); }
+            else if (which == 1) { call_cdecl(recomp_lookup(0x0004B910u), 2, a2); rain_set_splash_alpha_range(a, b2); }
             else { call_cdecl(recomp_lookup(0x0004B9B0u), 3, a2); rain_set_color(a, b2, c); }
             why = wx_compare();
             if (why) why = which == 0 ? "setter 0x4b890" : which == 1 ? "setter 0x4b910" : "setter 0x4b9b0";

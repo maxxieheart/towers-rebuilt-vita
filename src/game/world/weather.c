@@ -18,12 +18,12 @@ void rain_set_drop_alpha_range(float top, float bottom)                       /*
     level_weather.rain.drop_alpha_bottom = clamp01(bottom);
 }
 
-void rain_set_4b910(float a, float b)                                        /* 0x4b910 */
+void rain_set_splash_alpha_range(float a, float b)                                        /* 0x4b910 */
 {
     RainData *r = &level_weather.rain;
-    r->f85c = clamp01(a);
-    r->f860 = clamp01(b);
-    r->f864 = (float)(((double)r->f860 - r->f85c) / 0.5f);
+    r->splash_alpha_start = clamp01(a);
+    r->splash_alpha_end = clamp01(b);
+    r->splash_alpha_step = (float)(((double)r->splash_alpha_end - r->splash_alpha_start) / 0.5f);
 }
 
 void rain_set_color(float r, float g, float b)                               /* 0x4b9b0 */
@@ -85,8 +85,8 @@ void rain_initialize(const WorldRain *rec)                                   /* 
         r->drop_speed = 30.0f;
         r->b_next = r->b_buf;
         rain_set_drop_alpha_range(0.05f, 0.1f);
-        r->f858 = 0.0005000000237487257f;
-        rain_set_4b910(0.125f, 0.0f);
+        r->splash_interval = 0.0005000000237487257f;
+        rain_set_splash_alpha_range(0.125f, 0.0f);
         v4(r->delta, 0.0f, 0.0f, -1.0f, 1.0f);             /* getRainDelta (0x43f40), a record */
         v4(r->offset_dir, 0.1f, 0.1f, -0.9898999929428101f, 1.0f);   /* 0x18d7ec */
         r->spawn_radius = 60.0f;
@@ -111,7 +111,7 @@ void rain_initialize(const WorldRain *rec)                                   /* 
         r->drop_speed = 20.0f;
         r->c_next = r->c_buf;
         rain_set_drop_alpha_range(0.05f, 0.1f);
-        r->f878 = 0.009999999776482582f;
+        r->flake_interval = 0.009999999776482582f;
         r->f87c = 10.0f;
         r->spawn_radius = 45.0f;
         r->b_buf = r->b_next = NULL;
@@ -122,11 +122,11 @@ void rain_initialize(const WorldRain *rec)                                   /* 
         r->f_buf = buffer(0xa00, &lw->f_bytes);
     }
     rain_set_color(0.8f, 0.8f, 0.8f);
-    r->f88c = 3.0f;
+    r->wind_scale = 3.0f;
     r->on = 1;
-    r->f8ac = 0;
-    v4(r->f8b0, 0.0f, 0.0f, 0.0f, 1.0f);
-    v4(r->f8e0, 0.0f, 0.0f, 0.0f, 1.0f);
+    r->spawn_center_on = 0;
+    v4(r->spawn_center, 0.0f, 0.0f, 0.0f, 1.0f);
+    v4(r->last_camera_pos, 0.0f, 0.0f, 0.0f, 1.0f);
     lw->delta_time = 0.0f;
     /* (ClDevMenu::addBool "GRAPHICS/Draw Rain or Snow": the debug menu, not ported) */
 }
@@ -138,8 +138,8 @@ void wind_initialize(void)                                                   /* 
     memcpy(w->w, start, sizeof start);
     w->on = 1;
     w->f9dc = 0.6000000238418579f;
-    w->f9e0 = 0.0f;
-    w->f9e4 = 0.0f;
+    w->lens_drop_rate = 0.0f;
+    w->gust_rain = 0.0f;
 }
 
 static uint32_t rd32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }

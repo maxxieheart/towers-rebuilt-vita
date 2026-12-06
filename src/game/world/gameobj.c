@@ -145,7 +145,7 @@ void gameobj_handle_message(Obj *o, int type, Msg *m)
         o->damage_svc = services.services[SVC_DAMAGE];
         damage_create(m->sender, o, m->w14.i, m->w18.i, m->w1c.i);
         break;
-    case 0x35:   /* EndDamaging */
+    case MSG_END_DAMAGING:   /* EndDamaging */
         if (o->damage_svc) {
             remove_reqs_with_master(o->damage_svc, o);
             o->damage_svc = NULL;

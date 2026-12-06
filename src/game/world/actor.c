@@ -681,7 +681,7 @@ void actor_handle_message(Obj *o, int type, Msg *m)
             break;
         }
         break;
-    case 0x2f:   /* off what it was attached to */
+    case MSG_DETACHED:   /* off what it was attached to */
         if (o->flags102 & 1) {
             o->flags102 &= ~1;
             o->parent = NULL;
@@ -694,7 +694,7 @@ void actor_handle_message(Obj *o, int type, Msg *m)
             b->ctrl.evaluated = 0;
         }
         break;
-    case 0x32:
+    case MSG_KNOCK_BACK:
         bump(o, m->sender);
         break;
     case MSG_BUMP: {
@@ -882,7 +882,7 @@ int actor_fire_projectile(Obj *a, const float start[4], int type)
             actor_fire_trace.path = 2;
             memcpy(actor_fire_trace.aim, aim, sizeof aim);
             ok = proj_fire_from_actor(a, start, aim, vel, type, charged, t);   /* 0xd4500 */
-            if (br->target) msg_defer_simple(0x1d, br->target, a, 0);       /* 0xc7030 */
+            if (br->target) msg_defer_simple(MSG_SHOT_AT, br->target, a, 0);       /* 0xc7030 */
         }
     }
     if (ok && !(a == world.player && player.always_devastating)) a->arrow_count--;   /* (0x43b215: none used up) */

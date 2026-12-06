@@ -457,7 +457,7 @@ void prop_handle_message(Obj *o, int type, Msg *m)
         engine_set_matrix(o, m->matrix);
         prop_update_bounding_info(p);
         break;
-    case 0x2f:  /* DetachFromEngineObj (0x97950) */
+    case MSG_DETACHED:  /* DetachFromEngineObj (0x97950) */
         if (o->flags102 & 1) {
             o->flags102 &= (uint8_t)~1;
             o->parent = NULL;

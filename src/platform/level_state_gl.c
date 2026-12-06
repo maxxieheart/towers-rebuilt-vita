@@ -46,7 +46,7 @@ int level_state_weather_init(WeatherGL *g, const XbWorld *w, float fov_deg)
     s->R = r->spawn_radius;
     s->max_splashes = r->b_count;
     s->splashes_on = r->b_count > 0;
-    s->splash_interval = r->f858 > 0 ? r->f858 : s->splash_interval;
+    s->splash_interval = r->splash_interval > 0 ? r->splash_interval : s->splash_interval;
     if (!snow) {
         for (int k = 0; k < 3; k++) {
             s->straight[k] = r->delta[k];

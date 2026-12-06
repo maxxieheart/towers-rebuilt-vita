@@ -361,7 +361,7 @@ static int b_end_damaging(vaddr L, int idx)                                  /* 
 {
     (void)idx;
     if (!args_s(L)) return 0;
-    msg_defer_simple(0x35, get_obj(arg_str(L, 1)), NULL, 0);   /* the damage box stops */
+    msg_defer_simple(MSG_END_DAMAGING, get_obj(arg_str(L, 1)), NULL, 0);   /* the damage box stops */
     return 0;
 }
 
@@ -717,7 +717,7 @@ static int b_knock_back(vaddr L, int idx)                                    /* 
     Obj *o = get_obj(arg_str(L, 1));
     Obj *from = NULL;
     if (script_verify_arg_type(L, LUA_TSTRING, 2)) from = get_obj(arg_str(L, 2));
-    msg_defer_simple(0x32, o, from, 0);
+    msg_defer_simple(MSG_KNOCK_BACK, o, from, 0);
     return 0;
 }
 

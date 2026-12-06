@@ -199,3 +199,15 @@ port does not need yet.
 
 `KillMeter.f1c`, `f30`, `f44`, `f58`: each is the fifth slot after a list of four (kill levels, tax,
 decay and get-hit rates); the game fills only four.
+
+## Round 7
+
+- The shop's `f598` -> `demo_step` (+0x598): which of the combo's animations (table 0x19d4b4: up to seven
+  animation numbers and the combo's number a row) the shop's hero is playing. The shop clears it
+  (0x6f670 / 0x6fca0); the drawing (0x6e5b0) counts it up. The port's drawing (`fe_gl.c`) keeps its own
+  count, as its comment said.
+- The blow message's +0x40 / +0x44 (`Msg.i40`, `b44`) and where a character keeps them (`struck_i40`
+  +0x4ac, `struck_b44` +0x4ef): written by Init and Struck, read nowhere in the Xbox code (the other
+  reads of +0x4ac belong to siege ladders and projectiles). Names kept, comments say so.
+- Not settled: the brain's `f11c` / `b120` (their Xbox offsets are shared with every object's `type`,
+  so the search cannot tell them apart), the camera's `i0c`, the pickup record's `i20`.

@@ -242,8 +242,9 @@ typedef struct {
     int32_t tab;            /* +0x58c 0-4 */
     uint8_t in_list;        /* +0x590 choosing a move in the tab */
     int32_t focus;          /* +0x594 BUY_ */
-    int32_t f598;           /* +0x598: cleared by 0x6f670 / 0x6fca0; 0x6e5b0 (not ported) counts it up as a row
-                             * index into the table at 0x19d4b4 (8 words a row, -1 ends) */
+    int32_t demo_step;      /* +0x598: the move demonstration's step, which of the combo's animations (table
+                             * 0x19d4b4) the shop's hero plays; cleared by 0x6f670 / 0x6fca0, counted up by the
+                             * drawing 0x6e5b0 (the port's drawing, fe_gl.c, keeps its own count) */
     float level_up;         /* +0x59c the level-up show (no input while > 0) */
     float level_up2;        /* +0x5a0 */
     uint8_t blocked;        /* +0x780 */

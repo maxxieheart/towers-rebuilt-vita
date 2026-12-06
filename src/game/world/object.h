@@ -207,9 +207,11 @@ struct Obj {
     /* CActor, Struck's */
     float struck_dir[4];        /* Xbox +0x470: the last blow's direction */
     float struck_pos[4];        /* +0x480: where it landed */
-    int32_t struck_i40;         /* +0x4ac */
+    int32_t struck_i40;         /* +0x4ac: the blow message's +0x40 (written by Init and Struck, read nowhere in
+                                 * the Xbox code) */
     int32_t struck_kind;        /* +0x4b0: its kind (1-0x0f) */
-    uint8_t struck_b44;         /* +0x4ef */
+    uint8_t struck_b44;         /* +0x4ef: the blow message's +0x44 (written by Struck, read nowhere in the Xbox
+                                 * code) */
     uint8_t blast_launched;     /* +0x4ee: thrown by an explosion (StruckByExplosion 0x834b0); cleared by
                                  * Ressurect */
     float kill_counted;         /* +0x538: the hero's kill already counted (message 0x16); cleared by
@@ -438,8 +440,8 @@ struct Msg {
     /* StruckByWeapon (message 3; Xbox offsets): +0x1c attacker, +0x14 damage, +0x18 kind */
     Obj *attacker;              /* +0x1c */
     float pos[4], dir[4];       /* +0x20, +0x30 */
-    int32_t i40;                /* +0x40 */
-    uint8_t b44;                /* +0x44 */
+    int32_t i40;                /* +0x40: StruckByWeapon's third number; only stored as struck_i40 */
+    uint8_t b44;                /* +0x44: StruckByWeapon's flag; only stored as struck_b44 */
     /* Collided (0x2b, 0x0b with an object) / CollidedPathroomOccupant (0x0c); Xbox offsets */
     float coll_pos[4];          /* +0x18 */
     float coll_normal[4];       /* +0x28 */

@@ -262,7 +262,7 @@ void fe_buy_enter(FeBuy *b, int prev)                                       /* 0
         b->list.font = b->costs.font = 0;
         shop_build_list(b);
     }
-    if (!b->in_play) b->f598 = 0;
+    if (!b->in_play) b->demo_step = 0;
     b->dialog = BUY_DLG_NONE;
     b->fade.rate = BUY_FADE_RATE;
     b->sfx = 0;
@@ -342,7 +342,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
                 particle_on(28, 1); particle_on(29, 0); particle(0x1c);
                 sfx(0xa94, 0.0f);
             }
-            b->f598 = 0;
+            b->demo_step = 0;
             return;
         } else if (b->tab < 1) {
             b->focus = BUY_REPLAY;
@@ -355,7 +355,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
         }
         shop_build_list(b);
         sfx(0xa8d, 0.0f);
-        b->f598 = 0;
+        b->demo_step = 0;
         return;
     }
     if ((in->repeat & FE_BIT(FE_BTN_RIGHT)) || in->stick_x > 0.0f) {
@@ -366,7 +366,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
                     if (!ip) { particle_on(18 + b->tab, 1); particle_on(17 + b->tab, 0); particle(b->tab + 0x12); }
                     else tab_marker(b);
                 } else {
-                    if (ip) { b->f598 = 0; return; }
+                    if (ip) { b->demo_step = 0; return; }
                     b->focus = BUY_CONTINUE;
                     particle_on(29, 1); particle_on(18 + b->tab, 0); particle(0x1d);
                 }
@@ -384,7 +384,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
             shop_build_list(b);
             sfx(0xa8d, 0.0f);
         }
-        b->f598 = 0;
+        b->demo_step = 0;
         return;
     }
     if ((in->repeat & FE_BIT(FE_BTN_UP)) || in->stick_y > 0.0f) {
@@ -424,7 +424,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
             else b->focus = BUY_REPLAY;
             sfx(0xa8d, 0.0f);
         }
-        b->f598 = 0;
+        b->demo_step = 0;
         return;
     }
     if (in->pressed & FE_BIT(FE_BTN_D)) {
@@ -444,7 +444,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
     if (!b->in_list) {
         if (b->focus == BUY_CONTINUE || b->focus == BUY_REPLAY) {
             if (!ip) confirm(b, b->focus == BUY_CONTINUE ? 0x44 : 0x40);
-            else { b->next = FE_PLAY; fe_fader_out(&b->fade); if (b->focus == BUY_REPLAY) { b->f598 = 0; return; } }
+            else { b->next = FE_PLAY; fe_fader_out(&b->fade); if (b->focus == BUY_REPLAY) { b->demo_step = 0; return; } }
             sfx(0xa8f, -1.0f);
             sfx(0xa90, 1.0f);
         }
@@ -470,7 +470,7 @@ static void tabs_input(FeBuy *b, const FeInput *in)
             }
         }
     }
-    b->f598 = 0;
+    b->demo_step = 0;
 }
 
 int fe_buy_tick(FeBuy *b, const FeInput *in)                                /* 0x6fca0 */

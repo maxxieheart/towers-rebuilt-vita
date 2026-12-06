@@ -170,3 +170,17 @@ read or write a fixed address settles what the PS2 decompile could not:
   0x1a**: the brain handles it, but no Xbox code sends it with a fixed number.
 - **Rain `f87c`**: written by ClRain::initialize only on the Xbox (the PS2's spawnSnowflake reads it).
   **Wind `f9dc`**: read only by ClWind::tick (0x4d9f0), for the lens drops.
+
+## Round 5 (fields inside objects: where the lifted Xbox functions use each offset)
+
+`PathObj.f380` -> `play_dist` (+0x380, 200): ClSoundPathObj's Update (0xc5570) starts the sound within
+`play_dist` + 5 of the path and stops it beyond `play_dist` + 20.
+
+Set but never read in the Xbox code (so the original does nothing with them; names kept, comments say so):
+`PathObj.f384` (the "+20" is a fixed number in Update), the level select's `f21c` and `f224`, the camera's
+`q314`, `q31c`, `dbg8d`, `dbg8e`, the projectile's `f4b0`, the figure's `f5f0`, the HUD control's `fbc` /
+`fc0` (touched by none of the HUD functions). The projectile's `f53a` is read, but the Xbox and the PS2
+code only ever set it to 0, so the tests on it never pass in the original either.
+
+Still open: the shop's `f598`, a row index into the table at 0x19d4b4 counted up by 0x6e5b0, which the
+port does not need yet.

@@ -25830,7 +25830,7 @@ static int test_level_objs(const char *bundle)
                         lo_u("+0x374 sound", vm_u32(x + 0x374), p->sound);
                         lo_u("+0x378 range", vm_u32(x + 0x378), (uint32_t)p->range);
                         lo_u("+0x37c voice", vm_u32(x + 0x37c), p->voice);
-                        lo_u("+0x380", vm_u32(x + 0x380), (uint32_t)p->f380);
+                        lo_u("+0x380", vm_u32(x + 0x380), (uint32_t)p->play_dist);
                         lo_u("+0x384", vm_u32(x + 0x384), (uint32_t)p->f384);
                         lo_u("+0x388", vm_base[x + 0x388], p->on);
                     }

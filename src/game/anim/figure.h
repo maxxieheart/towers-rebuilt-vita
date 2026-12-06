@@ -77,7 +77,7 @@ struct AnimFigure {
     /* the character's assets (anim_figure_construct): CAnimObj +0x450's data and the
      * three CAssets +0x454 .. +0x45c (drawing: kept, not used yet) */
     const uint8_t *mesh;         /* +0x5ec */
-    float f5f0;                  /* +0x5f0: 1 */
+    float f5f0;                  /* +0x5f0: 1, set by the constructor (0x2b9a0) only, read nowhere in the Xbox code */
     const void *assets[3];       /* +0x5f4 .. +0x5fc */
 
     /* virtual, called after every change of the playing animations (vtable +0x28 on the

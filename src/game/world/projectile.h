@@ -69,7 +69,7 @@ typedef struct {
     float length;               /* +0x49c: LENGTH */
     float gravity;              /* +0x4a0: GRAVITY */
     float dampen[3];            /* +0x4a4: INITIAL / TIP / TAIL_DAMPEN */
-    float f4b0;                 /* +0x4b0 */
+    float f4b0;                 /* +0x4b0: set by the constructor (0xd6380) only, read nowhere in the Xbox code */
     float speed;                /* +0x4b4 */
     float vz;                   /* +0x4b8: the upward speed at the start */
     float last_z;               /* +0x4bc */
@@ -89,7 +89,8 @@ typedef struct {
                                  * a second block stops its spin */
     uint8_t charged;            /* +0x539: setIsCharged */
     uint8_t f53a;               /* +0x53a: cleared by setup; a charged player's shot with it set is not
-                                 * blocked, and kills the game object it hits */
+                                 * blocked, and kills the game object it hits; but the Xbox and PS2
+                                 * code only ever set it to 0, so neither ever happens */
     float blast_throw[6];       /* +0x53c: BlastThrowParams for its blast */
     int32_t assets[4];          /* +0x554: mesh, anim, texture, static mesh of its type */
     float local[4][4];          /* +0x570: its place on the bone it sticks to */

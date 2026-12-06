@@ -190,9 +190,9 @@ typedef struct {
     uint8_t char_dir;       /* +0x210 the way the hero carousel turned (1 = right) */
     int32_t sfx;            /* +0x214 the voice / music handle */
     uint8_t chosen;         /* +0x218 a mission was chosen */
-    int32_t f21c;           /* +0x21c */
+    int32_t f21c;           /* +0x21c: written by 0x768c0, read nowhere in the Xbox front end */
     uint8_t hero_set;       /* +0x220 the hero for the level is set */
-    float f224;             /* +0x224 (1.0) */
+    float f224;             /* +0x224 (1.0): written by 0x74f70 / 0x768c0, read nowhere in the Xbox front end */
     uint8_t blocked;        /* +0x400 */
 } FeLevelSelect;
 int ls_orthanc_done(void);                  /* 0x73960: mission 11 complete by Aragorn, Legolas or Gimli */
@@ -242,7 +242,8 @@ typedef struct {
     int32_t tab;            /* +0x58c 0-4 */
     uint8_t in_list;        /* +0x590 choosing a move in the tab */
     int32_t focus;          /* +0x594 BUY_ */
-    int32_t f598;           /* +0x598 */
+    int32_t f598;           /* +0x598: cleared by 0x6f670 / 0x6fca0; 0x6e5b0 (not ported) counts it up as a row
+                             * index into the table at 0x19d4b4 (8 words a row, -1 ends) */
     float level_up;         /* +0x59c the level-up show (no input while > 0) */
     float level_up2;        /* +0x5a0 */
     uint8_t blocked;        /* +0x780 */

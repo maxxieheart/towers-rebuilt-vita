@@ -351,8 +351,8 @@ static void path_nearest(const PathObj *p, const float P[4], float out[4], float
 }
 
 /* Update (0xc5570): while on and there is a player, the sound plays at the path's nearest
- * place once the player is within +0x380 + 5 of it, follows that place, and stops beyond
- * +0x380 + 20 */
+ * place once the player is within play_dist + 5 of it, follows that place, and stops beyond
+ * play_dist + 20 */
 static void sound_path_update(Obj *o, float dt)
 {
     (void)dt;
@@ -362,9 +362,9 @@ static void sound_path_update(Obj *o, float dt)
     float at[4], dist;
     path_nearest(p, P, at, &dist);
     if (!p->voice) {
-        if ((x87)p->f380 + 5.0 < (x87)dist) return;
+        if ((x87)p->play_dist + 5.0 < (x87)dist) return;
         p->voice = sound_play_3d((int)p->sound, 1.0f, 0.0f, at, (float)p->range, 1, 0);
-    } else if ((x87)p->f380 + 20.0 < (x87)dist) {
+    } else if ((x87)p->play_dist + 20.0 < (x87)dist) {
         sound_stop(p->voice);
         p->voice = 0;
         return;
@@ -412,7 +412,7 @@ Obj *sound_path_create(const uint8_t *record, uint32_t hash)                    
 {
     const uint8_t *d = rec_data(record) + 4;
     PathObj *p = path_alloc(record, hash, &sound_path_class, OBJ_IS_SOUND_PATH);
-    p->f380 = 200;
+    p->play_dist = 200;
     p->f384 = 0x14;
     p->on = 1;
     engine_set_position(&p->obj, rdf(d), rdf(d + 4), rdf(d + 8));

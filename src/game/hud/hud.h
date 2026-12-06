@@ -52,7 +52,7 @@ typedef struct {
     uint32_t text;              /* +0x34: the text: HUD_TEXT_STRING(id) (a pointer on the Xbox) or 0 */
     uint16_t buf[64];           /* +0x38: its own text (UTF-16), e.g. the arrow count */
     uint32_t tex;               /* +0xB8: texture handle (hud_texture[] below; 0 none) */
-    int32_t fbc, fc0;           /* +0xBC, +0xC0 */
+    int32_t fbc, fc0;           /* +0xBC, +0xC0: touched by none of the Xbox HUD functions the port names */
     int32_t crop[4];            /* +0xC4 .. +0xD0 */
     float sweep, start;         /* +0xD4, +0xD8: an arc's sweep and start angle (radians) */
 } HudControl;

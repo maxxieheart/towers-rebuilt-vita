@@ -66,7 +66,10 @@ typedef struct PathObj {
     uint32_t sound;             /* +0x374: the sound id */
     int32_t range;              /* +0x378: heard from this close (the record's float, truncated) */
     uint32_t voice;             /* +0x37c: the playing sound (0 = none) */
-    int32_t f380, f384;         /* +0x380 (200) / +0x384 (20): the constructor's */
+    int32_t play_dist;          /* +0x380 (200): the sound starts within play_dist + 5 of the path and stops
+                                 * beyond play_dist + 20 (Update 0xc5570) */
+    int32_t f384;               /* +0x384 (20): set by the constructor, read nowhere in the Xbox code (Update
+                                 * uses a fixed 20) */
     uint8_t on;                 /* +0x388 (1) */
 } PathObj;
 

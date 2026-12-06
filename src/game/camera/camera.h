@@ -227,7 +227,8 @@ typedef struct GameCamera {
     float prev_pos[4];          /* +0x074 */
     float prev_heading;         /* +0x084 */
     float user_angle;           /* +0x088 the debug camera's turn (hint 7: solveUserCamera) */
-    uint8_t dbg8d, dbg8e;       /* +0x08d, +0x08e (debug keys on the PS2) */
+    uint8_t dbg8d, dbg8e;       /* +0x08d, +0x08e (debug keys on the PS2): set by the constructor only, read
+                                 * nowhere in the Xbox camera code */
     CamTransition trans;        /* +0x0b0 */
     uint8_t b188;               /* +0x188: set when a solve finds `solved` already set; while set,
                                  * `solved` stays 0 (cleared by construct, initialize,
@@ -239,9 +240,9 @@ typedef struct GameCamera {
     uint8_t allow_arrow_cam;    /* +0x18c: the arrow-following view is allowed (AllowArrowCam) */
     CamQueued queue[32];        /* +0x190 */
     int32_t nqueued;            /* +0x310 */
-    int32_t q314;               /* +0x314 */
+    int32_t q314;               /* +0x314: cleared by initialize (0x68750) only, read nowhere in the Xbox camera code */
     int32_t qread;              /* +0x318 */
-    int32_t q31c;               /* +0x31c */
+    int32_t q31c;               /* +0x31c: cleared by initialize (0x68750) only, read nowhere in the Xbox camera code */
 } GameCamera;
 
 /* the camera's own modules (Xbox statics) */

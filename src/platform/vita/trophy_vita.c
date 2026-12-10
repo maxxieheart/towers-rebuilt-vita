@@ -105,7 +105,10 @@ static int trophy_main(SceSize args, void *argp)
             r = sceNpTrophyCreateHandle(&h);
             if (r >= 0) r = sceNpTrophyUnlockTrophy(ctx, h, i, &plat);
             if (h >= 0) sceNpTrophyDestroyHandle(h);
-            plat_log(PLAT_LOG_INFO, "trophy %d: 0x%08x%s", i, (unsigned)r, plat >= 0 ? " (and the platinum)" : "");
+            if ((unsigned)r == 0x8055160fu)   /* (sent again at the start: the system has it already) */
+                plat_log(PLAT_LOG_INFO, "trophy %d: already unlocked", i);
+            else
+                plat_log(PLAT_LOG_INFO, "trophy %d: 0x%08x%s", i, (unsigned)r, plat >= 0 ? " (and the platinum)" : "");
         }
     }
     return 0;

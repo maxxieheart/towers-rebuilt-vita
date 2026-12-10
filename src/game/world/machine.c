@@ -318,8 +318,19 @@ int script_verify_arg_type(vaddr L, int type, int i)
 {
     if (lua_type(L, i) == type) return 1;
     extern int script_command_now;
-    plat_log(PLAT_LOG_WARN, "Script: Expected a %d for argument %d but got %d (command %d, %s)", type, i,
-             lua_type(L, i), script_command_now, script_current_obj ? script_current_obj->name : "-");
+    /* logged the first time for each command and object (18HOLE1's animMachineObj7 asks SetMotionState of the one
+       who struck it, nil after a push, as in the original: dozens of times) */
+    static struct { int cmd; const void *obj; } seen[64];
+    static int nseen;
+    const void *who = script_current_obj;
+    int k = 0;
+    while (k < nseen && (seen[k].cmd != script_command_now || seen[k].obj != who)) k++;
+    if (k == nseen) {
+        if (nseen < 64) { seen[nseen].cmd = script_command_now; seen[nseen].obj = who; nseen++; }
+        plat_log(PLAT_LOG_WARN, "Script: Expected a %d for argument %d but got %d (command %d, %s)%s", type, i,
+                 lua_type(L, i), script_command_now, script_current_obj ? script_current_obj->name : "-",
+                 nseen < 64 ? "; not logged again for this command and object" : "");
+    }
     script_error_reports++;
     return 0;
 }

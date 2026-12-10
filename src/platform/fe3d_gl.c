@@ -114,8 +114,11 @@ int fe3d_load(const uint8_t *bundle, size_t size)
         if (char_gl_init(&F.g[k], &F.c, k, F.bundle, F.size) != 0) { F.n = k; break; }
         F.tex[k][0] = nth_texture(1150, k);
         F.tex[k][1] = nth_texture(1151, k);
-        if (F.tex[k][0]) F.g[k].tex[0] = F.tex[k][0];
-        if (F.tex[k][1]) F.g[k].tex[1] = F.tex[k][1];
+        /* (given to the figure: char_gl_free frees them, and the one it had made itself is freed here) */
+        for (int i = 0; i < 2; i++) if (F.tex[k][i]) {
+            if (F.g[k].tex[i] && F.g[k].tex[i] != F.tex[k][i]) gfx_gl_texture_free(F.g[k].tex[i]);
+            F.g[k].tex[i] = F.tex[k][i];
+        }
         /* the light: ambient 0.5, white from (-100, 0, 50) (0xCA6D0) */
         float d[3] = { -100.0f, 0.0f, 50.0f }, l = sqrtf(d[0] * d[0] + d[2] * d[2]);
         for (int i = 0; i < 3; i++) { d[i] /= l; F.g[k].sun_col[i] = 1.0f; F.g[k].ambient[i] = 0.5f; }
@@ -166,10 +169,7 @@ int fe3d_load(const uint8_t *bundle, size_t size)
 
 void fe3d_free(void)
 {
-    for (int k = 0; k < F.n; k++) {
-        char_gl_free(&F.g[k]);
-        for (int i = 0; i < 2; i++) if (F.tex[k][i]) gfx_gl_texture_free(F.tex[k][i]);
-    }
+    for (int k = 0; k < F.n; k++) char_gl_free(&F.g[k]);   /* (with the figure's textures: F.tex are among them) */
     for (int i = 0; i < F.nprop; i++) if (F.held[i].tex) gfx_gl_texture_free(F.held[i].tex);
     if (F.have_props) { props_gl_free(&F.pgl); xbprops_free(&F.props); }
     if (F.loaded) xbchars_free(&F.c);

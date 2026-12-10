@@ -421,6 +421,11 @@ static void fps_frame(double dt, double ms_game, double ms_present)
         plat_log(PLAT_LOG_INFO, "SLOW %s frame %d (%.0f s in): %.0f ms; game %.0f, level %.0f, characters %.0f, particles %.0f, other %.0f, "
                  "end %.0f; the hero at %.0f %.0f %.0f", fps_cur->name, fps_cur->frames - 1, (double)level_time, dt * 1000.0, was[0], was[1],
                  was[2], was[3], was[4], was[5], h ? h->pos.x : 0.0f, h ? h->pos.y : 0.0f, h ? h->pos.z : 0.0f);
+        if (dt > 0.2) {                     /* (a long one: was the memory short?) */
+            char mem[200];
+            plat_video_memory_line(mem, sizeof mem);
+            plat_log(PLAT_LOG_INFO, "    memory then: %s; GL error 0x%x", mem, (unsigned)glGetError());
+        }
     }
     if (fps_cur->frames > 90 && dt > 0.020) {
         double own = was[0] + was[1] + was[2] + was[3];
@@ -886,6 +891,8 @@ static void mem_log(const char *when)
     if (m[0]) plat_log(PLAT_LOG_INFO, "memory %s: %s", when, m);
 }
 
+static int mem_later;                   /* frames until the memory is logged again (the Vita frees the last frames' pictures late) */
+
 static void level_unload(void)
 {
     level_view_free();
@@ -896,6 +903,7 @@ static void level_unload(void)
     fps_cur = NULL;
     if (!fe_ready && !fe_wait) fe_wait = 30;   /* black frames, then the front end's textures */
     mem_log("after the level was freed");
+    mem_later = 120;
 }
 
 /* the loading screen of the mission (the PS2 pictures: the DualShock = the Vita's buttons; without the PS2 disc's files
@@ -1202,6 +1210,9 @@ static int play_screen(int screen, int prev, const FeInput *in, int entering)
             hud_gl_load(lv_buf, lv_size);
             ps_buttons(gcfg_mission_file);
             fps_cur = fps_kept;
+            char mem[200];
+            plat_video_memory_line(mem, sizeof mem);
+            plat_log(PLAT_LOG_INFO, "back in the level from the menu: %s; GL error 0x%x", mem, (unsigned)glGetError());
             return 0;
         }
         if (lv_state != LV_NONE) level_unload();
@@ -1570,6 +1581,7 @@ int main(int argc, char **argv)
         g_dt = dt;
         int w, h;
         plat_video_drawable_size(&w, &h);
+        if (mem_later > 0 && --mem_later == 0) mem_log("2 s after the level was freed");
         if (fe_wait > 0) {   /* between a level and the front end: black frames, then its textures */
             present_black();
             if (--fe_wait == 0) fe_load();

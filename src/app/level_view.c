@@ -32,6 +32,7 @@
 #include "fx/pfx.h"
 #include "world/object.h"
 #include "world/sectors.h"
+#include "fog_gl.h"
 #include "camera/camera.h"
 #include "world/gamedata.h"
 #include "world/projectile.h"
@@ -1377,7 +1378,11 @@ void level_view_draw(int w, int h, float dt)
     world_gl_reflections(&V.gl, yaw, pitch, fov, aspect, V.t);   /* before any off-screen target */
     water_vp = NULL;
     if (V.have_wx) weather_gl_begin(&V.wx, w, h);
-    gfx_gl_begin_frame(w, h, 0.45f, 0.55f, 0.7f);
+    /* behind everything: the level's fog colour (black without fog) - what is not drawn (a part the script has switched off,
+       ShowSector, as Balin's Tomb's beyond the troll's room) fades into it as the far distance does; the light blue this was
+       stood out as a hole in a dark room. Levels with a sky cover it whole */
+    if (fog_gl.on && fog_gl_enabled) gfx_gl_begin_frame(w, h, fog_gl.col[0], fog_gl.col[1], fog_gl.col[2]);
+    else gfx_gl_begin_frame(w, h, 0.0f, 0.0f, 0.0f);
     GLint sbits = 0;
     glGetIntegerv(GL_STENCIL_BITS, &sbits);
     static const char *leave;          /* (tests: LOTR_LEAVE, letters of what is left out - what costs how much) */
@@ -1401,6 +1406,10 @@ void level_view_draw(int w, int h, float dt)
     static int no_portals = -1;        /* (tests: LOTR_NO_PORTALS, everything in view as before) */
     if (no_portals < 0) no_portals = getenv("LOTR_NO_PORTALS") != NULL;
     world_gl_view_sector = no_portals ? -1 : cam->sector;
+    if (world.player) {
+        float hp[4] = { world.player->pos.x, world.player->pos.y, world.player->pos.z + 0.5f, 1.0f };
+        world_portal_hero_sector = camera_floor_sector_at(hp);
+    } else world_portal_hero_sector = -1;
     world_gl_render(&V.gl, eye, yaw, pitch, fov, aspect, zn, zf, V.t);
     V.st.draws = V.gl.draws;
     V.st.decals = V.gl.decals_drawn;

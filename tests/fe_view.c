@@ -172,7 +172,7 @@ int main(int argc, char **argv)
     printf("startup: %d fonts and textures, strings %s\n", got, hud_strings_find(st, stn) == 0 ? "found" : "missing");
     snprintf(path, sizeof path, "%s/UI/mainmenu.BFF", argv[1]);
     uint8_t *mm = load(path, &n);
-    if (!mm || fe_gl_load(mm, n) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }
+    if (!mm || fe_gl_load(mm, n, 1) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }
     free(mm);
     printf("mainmenu: front-end textures loaded, GL error 0x%x\n", (unsigned)glGetError());
 

@@ -306,6 +306,8 @@ static void walk(const float m[16], int s, const float view[4], uint8_t *seen, f
     }
 }
 
+int world_portal_hero_sector = -1;
+
 int world_portal_view(const float m[16], const float eye[3], int sector, uint8_t *seen, float (*rect)[4], int max)
 {
     if (!portal || sector < 0 || sector >= portal_sectors || max < portal_sectors) return 0;
@@ -328,13 +330,32 @@ int world_portal_view(const float m[16], const float eye[3], int sector, uint8_t
         if (sec_count[t] == 0 && !seen[t]) { seen[t] = 1; memcpy(rect[t], all, sizeof rect[t]); nviews[t] = -1; }
     const float *own = sec_box[sector];
     int own_holds = eye[0] >= own[0] && eye[0] <= own[3] && eye[1] >= own[1] && eye[1] <= own[4] && eye[2] >= own[2] && eye[2] <= own[5];
+    int held = own_holds;
     for (int t = 0; t < portal_sectors && !own_holds; t++) {
         const float *b = sec_box[t];
         if (t == sector || !(eye[0] >= b[0] && eye[0] <= b[3] && eye[1] >= b[1] && eye[1] <= b[4] && eye[2] >= b[2] && eye[2] <= b[5]))
             continue;
+        held = 1;
         nviews[t] = -1;
         walk(m, t, all, seen, rect, t < 32 ? 1u << t : 0u, 0, NULL, 0);
     }
+    /* (the port's) and from the hero's sector when its box holds the eye: the camera behind him has gone round the end of an
+       opening into his sector's space while its own sector is still the one it came from (02GATE2: the camera in sector 2's
+       box and in sector 3's, the opening beside it off the screen - the rock of sector 3 over Gimli was left out, the sky
+       showed through). Not any sector whose box holds the eye: see above (16ROHAN2's barn) */
+    int hs = world_portal_hero_sector;
+    if (hs >= 0 && hs < portal_sectors && hs != sector && nviews[hs] != -1) {
+        const float *b = sec_box[hs];
+        if (eye[0] >= b[0] && eye[0] <= b[3] && eye[1] >= b[1] && eye[1] <= b[4] && eye[2] >= b[2] && eye[2] <= b[5]) {
+            held = 1;
+            nviews[hs] = -1;
+            walk(m, hs, all, seen, rect, hs < 32 ? 1u << hs : 0u, 0, NULL, 0);
+        }
+    }
+    /* (the port's) no sector's box holds the eye - the camera high above them all: every sector whole, as without portals.
+       The openings' steps (depth) are for an eye inside: from above, 16ROHAN1's sector 4 led one step on only and the
+       village's ground beyond was left out, black (a camera high over the hero; 13AMON1's ending, Frodo running off) */
+    for (int t = 0; t < portal_sectors && !held; t++) { seen[t] = 1; memcpy(rect[t], all, sizeof rect[t]); nviews[t] = -1; }
     last_count = portal_sectors <= 256 ? portal_sectors : 0;
     if (last_count) memcpy(last_seen, seen, (size_t)last_count);
     return portal_sectors;

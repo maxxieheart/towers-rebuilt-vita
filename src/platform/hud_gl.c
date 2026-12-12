@@ -235,6 +235,40 @@ void hud_gl_free_textures(void)
     memset(hud_tex, 0, sizeof hud_tex);
 }
 
+/* a level's HUD pictures set aside while the pause menu's Options / shop use the slots, then put back: loaded again
+   from the level's file, they took 0.4 s on the Vita (the game stood still as it came back) */
+static unsigned kept_tex[HUD_TEXTURES];
+static int kept_tw[HUD_TEXTURES], kept_th[HUD_TEXTURES], kept;
+
+void hud_gl_put_by(void)
+{
+    hud_gl_drop_kept();
+    memcpy(kept_tex, hud_tex, sizeof hud_tex);
+    memcpy(kept_tw, hud_tw, sizeof hud_tw);
+    memcpy(kept_th, hud_th, sizeof hud_th);
+    memset(hud_tex, 0, sizeof hud_tex);
+    kept = 1;
+}
+
+int hud_gl_take_back(void)
+{
+    if (!kept) return 0;
+    hud_gl_free_textures();
+    memcpy(hud_tex, kept_tex, sizeof hud_tex);
+    memcpy(hud_tw, kept_tw, sizeof hud_tw);
+    memcpy(hud_th, kept_th, sizeof hud_th);
+    memset(kept_tex, 0, sizeof kept_tex);
+    kept = 0;
+    return 1;
+}
+
+void hud_gl_drop_kept(void)
+{
+    for (int i = 0; i < HUD_TEXTURES; i++) if (kept_tex[i]) gfx_gl_texture_free(kept_tex[i]);
+    memset(kept_tex, 0, sizeof kept_tex);
+    kept = 0;
+}
+
 int hud_gl_load_table(int id, const uint8_t *d, size_t size)
 {
     if (id < 1 || id >= HUD_TABLES || size < 8 || d[0] != 9) return 0;

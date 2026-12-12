@@ -202,12 +202,13 @@ static const void *cur_state;
 static int opt_glow_at = -1;    /* where the options' glow was started (-1: the screen just opened) */
 static int ls_entered = 1;      /* the map (re-)entered: its markers and unlock effects to start */
 
-int fe_gl_load(const uint8_t *d, size_t n)
+int fe_gl_load(const uint8_t *d, size_t n, int heroes)
 {
     int got = hud_gl_load_fe(d, n);
     fe_loaded = got > 0;
-    /* the 3D heroes of the same bundle now (loading them at the hero choice stalled a few frames) */
-    if (fe3d_load(d, n) == 0) fe3d_from = 1;
+    /* the 3D heroes of the same bundle now (loading them at the hero choice stalled a few frames); not for the pause menu's
+       Options and shop (the shop has heroes of its own; figures_from loads them if a screen wants them after all) */
+    if (heroes && fe3d_load(d, n) == 0) fe3d_from = 1;
     pfx_from(1, d, n);   /* and its particle effects */
     return fe_loaded ? 0 : -1;
 }

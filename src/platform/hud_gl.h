@@ -65,6 +65,9 @@ void hud_gl_free(void);
 /* Only the HUD textures (the fonts stay): a bundle loaded next brings its own pictures of the same
    names (a level's HUD after UI/startup.BFF's). */
 void hud_gl_free_textures(void);
+void hud_gl_put_by(void);      /* the level's HUD pictures set aside (the pause menu's screens use the slots) */
+int  hud_gl_take_back(void);   /* ... and back (the menu's freed); 0: none were set aside */
+void hud_gl_drop_kept(void);   /* ... or freed (the level left another way) */
 /* The front end's textures (tag 350 of UI/mainmenu.BFF, by asset name: the Xbox's table
    0x4AB278, 0x76 slots, filled by ClGameModeMainMenu::enter 0x79260): records with fe = 1 use
    them. Returns how many were added; free with hud_gl_free_fe. */

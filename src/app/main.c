@@ -98,6 +98,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -407,13 +408,26 @@ static void look_shots(void)
 static double sec_t;
 static int sec_frames;
 
+/* the TIME lines of 10 s: written at once in test runs; in play the slowest 10 s of the level kept, written at its end */
+static char win_txt[5][420], slow_win_txt[5][420], slow_win_at[32];
+static int win_n, slow_win_n;
+static double slow_win_fps = 1e9, win_dt_max;
+static void win_line(const char *fmt, ...)
+{
+    if (win_n >= 5) return;
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(win_txt[win_n++], sizeof win_txt[0], fmt, ap);
+    va_end(ap);
+}
+
 static void fps_frame(double dt, double ms_game, double ms_present)
 {
     if (!fps_cur) return;
     LevelViewStats vs = level_view_stats();
     double ms[6] = { ms_game, vs.ms_world, vs.ms_chars, vs.ms_particles, vs.ms_rest, ms_present };
     static int slow_level = -1, slow;       /* the single slow frames of a level (the first 16) */
-    if (slow_level != lv_count) { slow_level = lv_count; slow = 0; }
+    if (slow_level != lv_count) { slow_level = lv_count; slow = 0; slow_win_fps = 1e9; slow_win_n = 0; }
     static double was[6];                   /* (the time is the one since the frame before was shown: its parts) */
     if (dt > 0.05 && slow < 16 && fps_cur->frames > 90) {   /* (also in play: where a slow moment was, and what took the time) */
         slow++;
@@ -444,31 +458,43 @@ static void fps_frame(double dt, double ms_game, double ms_present)
     win_fx[3] += vs.fx_draws; win_fx[4] += vs.particles; win_fx[5] += vs.fx_systems;
     win_t += dt;
     win_frames++;
-    if (win_t >= 10.0 && opt.autoplay) {   /* (test runs only: writing the log costs the Vita 50 ms) */   /* a line every 10 s: a log cut short (a crash, the power button) still tells */
+    if (dt > win_dt_max) win_dt_max = dt;
+    if (win_t >= 10.0) {   /* a line every 10 s: a log cut short (a crash, the power button) still tells. In play only the slowest 10 s of a
+                               level is kept, and written when it ends (a line written now costs the Vita 50 ms) */
+        win_n = 0;
         double n = win_frames;
-        plat_log(PLAT_LOG_INFO, "TIME %s: %.1f frames a second; ms a frame: game %.1f, level %.1f, characters %.1f (posing %.1f, shadows %.1f), "
+        win_line("TIME %s: %.1f frames a second; ms a frame: game %.1f, level %.1f, characters %.1f (posing %.1f, shadows %.1f), "
                  "particles %.1f, other drawing %.1f, end of frame %.1f; %d draws, %d characters (%d out of view), %d of the crowds (%d out of view), %d particles",
                  fps_cur->name, n / win_t, win_ms[0] / n, win_ms[1] / n, win_ms[2] / n, win_pose / n, win_shadow / n, win_ms[3] / n, win_ms[4] / n,
                  win_ms[5] / n, vs.draws, vs.chars, vs.chars_culled, vs.crowd,
                  vs.crowd_culled, vs.particles);
-        plat_log(PLAT_LOG_INFO, "    level: sky %.1f, scenery %.1f, lights and marks %.1f, props %.1f, plants and water %.1f; %d leaves, %d props; loudest sound %d of 32767",
+        win_line("    level: sky %.1f, scenery %.1f, lights and marks %.1f, props %.1f, plants and water %.1f; %d leaves, %d props; loudest sound %d of 32767",
                  win_level[0] / n, win_level[1] / n, win_level[2] / n, win_level[3] / n, win_level[4] / n, vs.leaves, vs.props, snd_peak());
-        plat_log(PLAT_LOG_INFO, "    particles: the list %.1f, waited for %.1f, given to the GPU %.1f; %.0f effects, %.0f particles in %.0f draws (%d not seen)",
+        win_line("    particles: the list %.1f, waited for %.1f, given to the GPU %.1f; %.0f effects, %.0f particles in %.0f draws (%d not seen)",
                  win_fx[0] / n, win_fx[1] / n, win_fx[2] / n, win_fx[5] / n, win_fx[4] / n, win_fx[3] / n, vs.fx_unseen);
         SndStats snd = snd_stats(1);
         double per = (double)SND_RATE / 1e4 / (double)(snd.frames ? snd.frames : 1);
-        plat_log(PLAT_LOG_INFO, "    sound: mixing %.1f %% of its core, at the most %.1f ms for 21 ms of sound; files %.1f %% (%u reads, the longest %.1f ms, %u too late); "
+        win_line("    sound: mixing %.1f %% of its core, at the most %.1f ms for 21 ms of sound; files %.1f %% (%u reads, the longest %.1f ms, %u too late); "
                  "the limiter turned down to %.2f at the most", (double)snd.us * per, (double)snd.us_worst / 1e3, (double)snd.read_us * per,
                  (unsigned)snd.reads, (double)snd.read_worst / 1e3, (unsigned)snd.late, (double)snd.low_gain);
-        plat_log(PLAT_LOG_INFO, "    jobs: the helpers worked %.1f, %.1f and %.1f ms a frame; slept %u times waiting for one",
+        win_line("    jobs: the helpers worked %.1f, %.1f and %.1f ms a frame; slept %u times waiting for one",
                  jobs_busy_us[0] / 1e3 / n, jobs_busy_us[1] / 1e3 / n, jobs_busy_us[2] / 1e3 / n, jobs_naps);
         jobs_naps = 0;
         for (int k = 0; k < 3; k++) jobs_busy_us[k] = 0;
         memset(win_level, 0, sizeof win_level);
         memset(win_fx, 0, sizeof win_fx);
         memset(win_ms, 0, sizeof win_ms);
+        double win_fps = win_frames / win_t;
+        if (opt.autoplay) for (int k = 0; k < win_n; k++) plat_log(PLAT_LOG_INFO, "%s", win_txt[k]);
+        else if (win_fps < slow_win_fps && win_dt_max < 0.25) {   /* (not one with a film or a wait in it: a frame of 0.25 s or more) */
+            slow_win_fps = win_fps;
+            snprintf(slow_win_at, sizeof slow_win_at, "%.0f s in", (double)level_time);
+            memcpy(slow_win_txt, win_txt, sizeof win_txt);
+            slow_win_n = win_n;
+        }
         win_t = 0;
         win_frames = 0;
+        win_dt_max = 0;
         win_shadow = win_pose = 0;
     }
     fps_cur->frames++;
@@ -665,6 +691,11 @@ static void fps_line(const FpsRecord *r)
                  "particles %.1f, other drawing %.1f, end %.1f", r->late, r->steady_frames, 100.0 * r->late / n, r->late_cpu, r->late_gpu, r->late - r->late_cpu - r->late_gpu,
                  r->late_ms[0] / k, r->late_ms[1] / k, r->late_ms[2] / k, r->late_ms[3] / k, r->late_ms[4] / k, r->late_ms[5] / k);
     }
+    if (slow_win_n && !opt.autoplay) {
+        plat_log(PLAT_LOG_INFO, "    the slowest 10 s (%s):", slow_win_at);
+        for (int k = 0; k < slow_win_n; k++) plat_log(PLAT_LOG_INFO, "    %s", slow_win_txt[k]);
+        slow_win_n = 0;
+    }
 }
 
 /* ---- the films ----------------------------------------------------------------------------- */
@@ -848,19 +879,24 @@ static int fe_ready, fe_wait;
 static uint8_t *startup_bff, *ps2_strings;
 static size_t startup_size;
 
-static void fe_load(void)
+static void fe_load(int heroes)
 {
     size_t n = 0;
+    uint64_t t0 = plat_ticks_us();
     if (startup_bff) {   /* UI/startup.BFF's own HUD pictures back (a level's replaced them) */
         hud_gl_free_textures();
         hud_gl_load(startup_bff, startup_size);
     }
-    uint8_t *mb = plat_file_load("xbox/UI/mainmenu.BFF", &n);
-    int ok = mb && fe_gl_load(mb, n) == 0;
-    plat_free(mb);
+    /* kept after the first read: 11 MB, 0.9 s on the Vita's card each time a menu came (the pause menu's Options too) */
+    static uint8_t *mb;
+    static size_t mb_size;
+    if (!mb) mb = plat_file_load("xbox/UI/mainmenu.BFF", &mb_size);
+    n = mb_size;
+    uint64_t t1 = plat_ticks_us();
+    int ok = mb && fe_gl_load(mb, n, heroes) == 0;
     fe_ready = 1;
-    plat_log(PLAT_LOG_INFO, "front end: textures %s, GL error 0x%x", ok ? "loaded" : "MISSING (xbox/UI/mainmenu.BFF)",
-             (unsigned)glGetError());
+    plat_log(PLAT_LOG_INFO, "front end: textures %s, GL error 0x%x (%u ms, of it %u reading the file)", ok ? "loaded" : "MISSING (xbox/UI/mainmenu.BFF)",
+             (unsigned)glGetError(), (unsigned)((plat_ticks_us() - t0) / 1000), (unsigned)((t1 - t0) / 1000));
 }
 
 static void fe_unload(void)
@@ -900,6 +936,7 @@ static void level_unload(void)
     lv_state = LV_NONE;
     lv_kept = 0;
     pfx_machine_drop();
+    hud_gl_drop_kept();
     fps_cur = NULL;
     if (!fe_ready && !fe_wait) fe_wait = 30;   /* black frames, then the front end's textures */
     mem_log("after the level was freed");
@@ -1056,6 +1093,7 @@ static int level_load(void)
                  (unsigned)(rd / 1000), (unsigned)(up / 1000), (unsigned)(wt / 1000));
     }
     mem_log("with the level loaded");
+    mem_later = 0;                      /* (a level straight after another: no "after the level was freed" in it) */
     if (nfps < 64) {
         fps_cur = &fps_rec[nfps++];
         memset(win_ms, 0, sizeof win_ms);
@@ -1206,9 +1244,11 @@ static int play_screen(int screen, int prev, const FeInput *in, int entering)
             lv_kept = 0;
             /* the menu had effects and HUD pictures of its own: the level's back as they were */
             pfx_machine_take_back();
-            hud_gl_free_textures();
-            hud_gl_load(lv_buf, lv_size);
-            ps_buttons(gcfg_mission_file);
+            if (!hud_gl_take_back()) {
+                hud_gl_free_textures();
+                hud_gl_load(lv_buf, lv_size);
+                ps_buttons(gcfg_mission_file);
+            }
             fps_cur = fps_kept;
             char mem[200];
             plat_video_memory_line(mem, sizeof mem);
@@ -1293,14 +1333,18 @@ static int play_screen(int screen, int prev, const FeInput *in, int entering)
     if (fps_cur) fps_line(fps_cur);
     if (world_status == PLAY_WON && (!lv_skipped || getenv("LOTR_TROPHIES")))   /* (LOTR_TROPHIES: the tests' skipped ones too) */
         trophies_level_won(gcfg_mission_file - 1, gcfg_hero(), gcfg_pre_mission_level(gcfg_hero()), gcfg_curr_level(gcfg_hero()));
-    if (fps_cur && fps_cur->mf == 13 && !level_play.dead && world_status != PLAY_FAILED && world_status != PLAY_FAILED2) game_over = 1;
+    /* (test runs: the last level over, the run is done. In play the game goes on - the results and what follows, as the
+       original: this ended the program after Orthanc's last part, back to the LiveArea) */
+    if (auto_now() && fps_cur && fps_cur->mf == 13 && !level_play.dead && world_status != PLAY_FAILED && world_status != PLAY_FAILED2)
+        game_over = 1;
     level_end();
     if (next == FE_BUY || next == FE_OPTIONS) {   /* the level stays (the original keeps it for these) */
         lv_kept = 1;
         fps_kept = fps_cur;
         fps_cur = NULL;
         pfx_machine_put_by();
-        fe_load();
+        hud_gl_put_by();
+        fe_load(0);
     } else level_unload();
     if (opt.max_levels > 0 && lv_count >= opt.max_levels) game_over = 2;
     return next;
@@ -1538,7 +1582,7 @@ int main(int argc, char **argv)
     fe_title_languages = lang_find();
     fe_hooks.language = choose_language;
     settings_load();
-    fe_load();
+    fe_load(1);
     fe_start(FE_STARTUP);
     plat_log(PLAT_LOG_INFO, "START: the start-up screens");
     trophies_off = (opt.autoplay || opt.start_level >= 0) && !getenv("LOTR_TROPHIES");   /* (the tests mark levels won; LOTR_TROPHIES: on all the same) */
@@ -1584,7 +1628,7 @@ int main(int argc, char **argv)
         if (mem_later > 0 && --mem_later == 0) mem_log("2 s after the level was freed");
         if (fe_wait > 0) {   /* between a level and the front end: black frames, then its textures */
             present_black();
-            if (--fe_wait == 0) fe_load();
+            if (--fe_wait == 0) fe_load(1);
             pad_prev = pad.held;
             continue;
         }

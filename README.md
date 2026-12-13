@@ -17,7 +17,7 @@ comparison tests). It is not a release target.
 ## Download
 
 A ready-made `LOTR.vpk` is on the [Releases page](https://github.com/maxxieheart/towers-rebuilt-vita/releases).
-**Version 1.5** (a pre-release while it is tried out) adds Versus, co-op, seven extra heroes, the
+**Version 1.5** adds Versus, co-op, seven extra heroes, the
 Impossible difficulty, 39 languages, 91 trophies and a manual behind the LiveArea's Manual button;
 **version 1.0** stays on the same page. Installing 1.5 over 1.0 keeps your saves. The download
 holds only the port's own program, its own bubble and LiveArea pictures, a trophy pack with its

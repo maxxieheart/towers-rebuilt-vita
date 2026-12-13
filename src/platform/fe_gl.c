@@ -24,6 +24,8 @@ static int buy_hero = -1, buy_play = -1, buy_points = -1;   /* the shop (below) 
 #include "frontend/cheats.h"
 #include "viewer_gl.h"
 #include "lang.h"
+#include "guest_gl.h"
+#include "world/heroes.h"
 static int opt_loaded, sl_loaded, sl_ready = -1;            /* options, load / save (below) */
 static int res_loaded, res_ready, res_up;                    /* the results (below); res_up: levelled up on this visit */
 static int cr_count = -1;
@@ -202,18 +204,22 @@ static const void *cur_state;
 static int opt_glow_at = -1;    /* where the options' glow was started (-1: the screen just opened) */
 static int ls_entered = 1;      /* the map (re-)entered: its markers and unlock effects to start */
 
-int fe_gl_load(const uint8_t *d, size_t n)
+int fe_gl_load(const uint8_t *d, size_t n, int heroes)
 {
+    hud_string_rename = guest_rename;
     int got = hud_gl_load_fe(d, n);
     fe_loaded = got > 0;
-    /* the 3D heroes of the same bundle now (loading them at the hero choice stalled a few frames) */
-    if (fe3d_load(d, n) == 0) fe3d_from = 1;
+    /* the 3D heroes of the same bundle now (loading them at the hero choice stalled a few frames); not for the pause menu's
+       Options and shop (the shop has heroes of its own; figures_from loads them if a screen wants them after all) */
+    if (heroes && fe3d_load(d, n) == 0) fe3d_from = 1;
     pfx_from(1, d, n);   /* and its particle effects */
     return fe_loaded ? 0 : -1;
 }
 
+static void names_free(void);
 void fe_gl_free(void)
 {
+    names_free();
     hud_gl_free_fe();
     hud_gl_free_shop();
     fe3d_free();
@@ -267,6 +273,10 @@ static HudSprite rec(int type, int x, int y, int w, int h, int tu, int tv, uint3
 
 /* ---- the main menu ---------------------------------------------------------------------------- */
 
+static const uint16_t *ascii16(uint16_t *o, int n, const char *t);
+static HudSprite mm_imp;    /* the fourth difficulty's word: a copy of Expert's */
+static HudSprite mm_vs;     /* the fifth choice, Versus: a copy of Credits' a row lower */
+static HudSprite mm_co;     /* the sixth, Co-op */
 #define MM_RECORDS 12
 #define MM_LOWER 11         /* the difficulties (and their glow) this much lower than on the Xbox, on a wide screen */
 static HudSprite mm[MM_RECORDS];
@@ -285,6 +295,22 @@ static void mm_setup(void)                                                  /* 0
     mm[0].tex = 22; mm[1].tex = 23; mm[2].tex = 25;
     static const uint32_t str[9] = { 2, 4, 0x27, 0x28, 0x29, 0x10, 0x11, 0x12, 0xa1 };
     for (int i = 0; i < 9; i++) mm[3 + i].wtext = hud_string(str[i]);
+    static const int was[3] = { 0x84, 0x140, 0x1fc };
+    static uint16_t imp[24];
+    mm_imp = mm[7];
+    mm_imp.wtext = ascii16(imp, 24, "Impossible");
+    mm_imp.x += fe_mm_difficulty_x[3] - was[2];
+    for (int i = 0; i < 3; i++) mm[5 + i].x += fe_mm_difficulty_x[i] - was[i];
+    static uint16_t vs[8], co[8];
+    /* six rows in the room of the Xbox's four (28 apart from the first): 21 apart, from 14 higher */
+    for (int i = 1; i < 4; i++) mm[8 + i].y = mm[8].y - 14 + i * FE_MM_ROW;
+    mm[8].y -= 14;
+    mm_vs = mm[11];
+    mm_vs.y = mm[8].y + 4 * FE_MM_ROW;
+    mm_vs.wtext = ascii16(vs, 8, "Versus");
+    mm_co = mm[11];
+    mm_co.y = mm[8].y + 5 * FE_MM_ROW;
+    mm_co.wtext = ascii16(co, 8, "Co-op");
     mm_ready = 1;
 }
 
@@ -293,6 +319,14 @@ static void mm_update(const FeMainMenu *m, float dt)                       /* up
     static int help_y[2];       /* (the help's button and word, lower under the difficulties on a wide screen) */
     if (!help_y[0]) { help_y[0] = mm[2].y; help_y[1] = mm[3].y; }
     for (int i = 0; i < 2; i++) mm[2 + i].y = help_y[i] + (m->state == MM_DIFFICULTY && wide() ? 20 : 0);
+    mm_imp.shown = m->state == MM_DIFFICULTY;
+    mm_vs.argb = m->item == MM_VERSUS_ITEM ? 0xff9fd2f0u : 0xff28364eu;
+    mm_co.argb = m->item == MM_COOP_ITEM ? 0xff9fd2f0u : 0xff28364eu;
+    if (m->state == MM_VERSUS || m->state == MM_COOP) {
+        mm[0].shown = 1; mm[1].shown = 0; mm[4].shown = 0;
+        mm[5].shown = mm[6].shown = mm[7].shown = 0;
+    }
+    mm_imp.argb = m->difficulty == 3 ? 0xff9fd2f0u : 0xff28364eu;
     switch (m->state) {
     case MM_MENU:
         mm[0].shown = 1; mm[1].shown = 0; mm[4].shown = 0;
@@ -327,42 +361,166 @@ static const uint16_t *wide16(uint16_t *o, int n, const char *utf8)
     int k = 0;
     for (const uint8_t *s = (const uint8_t *)utf8; *s && k < n - 1; ) {
         uint32_t c = *s++;
-        if (c >= 0xc0 && *s) c = (c & 31u) << 6 | (*s++ & 63u);
+        if (c >= 0xe0 && s[0] && s[1]) { c = (c & 15u) << 12 | (s[0] & 63u) << 6 | (s[1] & 63u); s += 2; }   /* (a language's own letters) */
+        else if (c >= 0xc0 && *s) c = (c & 31u) << 6 | (*s++ & 63u);
         o[k++] = (uint16_t)c;
     }
     o[k] = 0;
     return o;
 }
 
-/* the languages under the title, in a row where "press start" stood, as the difficulties' page has its own */
+/* the languages under the title, in a row where "press start" stood, as the difficulties' page has its own: the one pointed at
+   in the middle and as many of its neighbours as the row has room for (there may be 39) */
+#define LANG_ROW 9
+/* A language not written in Latin letters has its name as a picture (lang/names.glyphs, tools/lang_names.py: the same order),
+   held only while the row shows: its own letters are loaded only when it is the one chosen */
+static int names_on;
+static void names_load(void)
+{
+    if (names_on == 2 || (names_on && hud_gl_name(mm[5].font, 0))) return;      /* (2: there is no such file) */
+    size_t n = 0;
+    uint8_t *d = (uint8_t *)plat_file_load("lang/names.glyphs", &n);
+    if (d) hud_gl_names(mm[5].font, d, n);
+    plat_free(d);
+    names_on = d ? 1 : 2;
+}
+static void names_free(void)
+{
+    if (names_on == 1) hud_gl_names(mm[5].font, NULL, 0);
+    names_on = 0;
+}
+static const uint16_t *row_name(uint16_t *o, int max, int i)
+{
+    static const char *const pictured[] = { "el", "bg", "ru", "uk", "ja", "ko", "zh-Hans", "zh-Hant", "th", "hi", "he", "ar", "vi", "cs", "sk" };
+    for (int k = 0; k < (int)(sizeof pictured / sizeof *pictured); k++)
+        if (!strcmp(lang_code(i), pictured[k]) && hud_gl_name(mm[5].font, k)) { o[0] = (uint16_t)(0xF700 + k); o[1] = 0; return o; }
+    return wide16(o, max, lang_name(i));
+}
 static void mm_languages(const FeMainMenu *m)
 {
-    static uint16_t b[LANGS][24];
-    HudSprite r[LANGS];
-    int n = fe_title_languages < LANGS ? fe_title_languages : LANGS, w[LANGS], all = 0, gap, x;
-    for (int i = 0; i < n; i++) all += w[i] = (int)hud_gl_text_width_w(mm[5].font, wide16(b[i], 24, lang_name(i)));
-    gap = ((wide() ? 720 : 600) - all) / (n > 1 ? n - 1 : 1);
-    if (gap > 60) gap = 60;
-    x = 320 - (all + gap * (n - 1)) / 2;
-    for (int i = 0; i < n; x += w[i++] + gap) {
+    names_load();
+    static uint16_t b[LANG_ROW][48];
+    HudSprite r[LANG_ROW];
+    int total = fe_title_languages < LANGS ? fe_title_languages : LANGS, room = wide() ? 720 : 600, gap = 36;
+    int at = m->language < 0 ? 0 : m->language >= total ? total - 1 : m->language, first = at, last = at, all, w[LANG_ROW];
+    uint16_t t[48];
+    all = (int)hud_gl_text_width_w(mm[5].font, row_name(t, 48, at));
+    for (int side = 0, stuck = 0; last - first + 1 < LANG_ROW && stuck < 2; side ^= 1) {      /* one more to the right, to the left ... */
+        int i = side ? first - 1 : last + 1;
+        int wi = i >= 0 && i < total ? (int)hud_gl_text_width_w(mm[5].font, row_name(t, 48, i)) : -1;
+        if (wi < 0 || all + gap + wi > room) { stuck++; continue; }
+        stuck = 0;
+        all += gap + wi;
+        if (side) first = i; else last = i;
+    }
+    int n = last - first + 1, x = 320 - all / 2;
+    for (int i = 0; i < n; i++) {
+        w[i] = (int)hud_gl_text_width_w(mm[5].font, row_name(b[i], 48, first + i));
         r[i] = mm[5];
         r[i].shown = 1;
         r[i].x = x - 10; r[i].w = w[i] + 20;
         r[i].wtext = b[i];
-        r[i].argb = i == m->language ? 0xff9fd2f0u : 0xff507090u;
+        r[i].argb = first + i == at ? 0xff9fd2f0u : 0xff507090u;
+        x += w[i] + gap;
     }
     hud_gl_draw(r, n);
+}
+
+/* the port's Versus set-up, laid out as TooTawersRecomp's: the title, Start Match, then each row's name, and its choice
+   between arrows */
+static void mm_versus(const FeMainMenu *m)
+{
+    const char *const name[VS_ROWS] = { "Start Match", "Mode:", "Player 1:", "Player 2:", "Player 3:", "Player 4:", "Arena:", "Rounds to win:", lang_chosen() ? "P2 Device:" : "Player 2 is:",
+                                        lang_chosen() ? "P3 Device:" : "Player 3 is:", lang_chosen() ? "P4 Device:" : "Player 4 is:" };   /* (the packs' word for the row) */
+    uint16_t t[48], first[16], who[16], who3[16], who4[16], p1n[32], p2n[32], p3n[32], p4n[32];
+    const int w0 = fe_versus.who[0], w1 = fe_versus.who[1];
+    const uint16_t *n1 = w0 < 4 ? hud_string((uint32_t)(w0 + 1 + 0x73)) : ascii16(p1n, 32, guest_name(w0));
+    const uint16_t *n2 = w1 ? ascii16(p2n, 32, guest_name(w1 - 1)) : n1;
+    if (FE_VS_TROLL(fe_versus.mode)) n1 = n2 = ascii16(p1n, 32, "Cave Troll");
+    static const char *const p2[3] = { "Automatic", "Bot", "Controller" };
+    char n[16];
+    snprintf(n, sizeof n, "First to %d", fe_versus.rounds);
+    const uint16_t *n3 = FE_VS_TROLL(fe_versus.mode) ? n1 : fe_versus.who[2] ? ascii16(p3n, 32, guest_name(fe_versus.who[2] - 1)) : n1;      /* (as player 1, as player 2) */
+    const uint16_t *n4 = fe_versus.who[3] ? ascii16(p4n, 32, guest_name(fe_versus.who[3] - 1)) : n2;
+    if (FE_VS_TROLL(fe_versus.mode)) n3 = n4 = n1;      /* (a Troll Battle: all of them) */
+    const uint16_t *choice[VS_ROWS] = { NULL, NULL, n1, n2, n3, n4,
+                                        hud_string((uint32_t)gt_ls_strings(fe_versus.arena)[2]), ascii16(first, 16, n),
+                                        ascii16(who, 16, p2[fe_versus.p2 % 3]), ascii16(who3, 16, p2[fe_versus.p3 % 3]), ascii16(who4, 16, p2[fe_versus.p4 % 3]) };
+    uint16_t mode[24];
+    static const char *const modes[FE_VS_MODES] = { "Deathmatch", "Troll Battle", "Team Deathmatch", "Free-for-all", "Free-for-all", "Troll Battle", "Find the Shield" };
+    choice[VS_ROW_MODE] = ascii16(mode, 24, modes[fe_versus.mode % FE_VS_MODES]);
+    if (fe_versus.mode != 0 && fe_versus.mode != 2 && fe_versus.mode != 6) {      /* (how many: after the word) */
+        int k = 0;
+        while (mode[k] && k < 19) k++;
+        mode[k++] = ' '; mode[k++] = '('; mode[k++] = (uint16_t)('0' + FE_VS_HEROES(fe_versus.mode)); mode[k++] = ')'; mode[k] = 0;
+    }
+    const int big = mm[8].font, small = mm[3].font;
+    const float mid = 320.0f;
+    hud_gl_text_box(big, ascii16(t, 48, "Versus"), mid - 200, 34, 400, 30, 0, 0, 0, 0xffb9c6d8u);
+    for (int r = 0; r < VS_ROWS; r++) {
+        if (!FE_VS_ROW_ON(r)) continue;
+        uint32_t c = r == m->vs_row ? 0xff9fd2f0u : 0xffb0b0b0u;
+        float y = (float)FE_VS_ROW_Y(r);
+        if (r == VS_ROW_START) { hud_gl_text_box(big, ascii16(t, 48, name[r]), mid - 200, y, 400, 30, 0, 0, 0, r == m->vs_row ? 0xff9fd2f0u : 0xff707880u); continue; }
+        hud_gl_text_box(small, ascii16(t, 48, name[r]), 110, y, 200, 26, 1, 0, 0, c);
+        hud_gl_text_box(small, ascii16(t, 48, "<"), 330, y, 20, 26, 0, 0, 0, c);
+        hud_gl_text_box(small, choice[r], 350, y, 180, 26, 0, 0, 0, c);
+        hud_gl_text_box(small, ascii16(t, 48, ">"), 530, y, 20, 26, 0, 0, 0, c);
+    }
+}
+
+/* the port's Co-op screen, laid out as TooTawersRecomp's: the title, New Game and Load Game, then each row's name and its choice
+   between arrows */
+static void mm_coop(const FeMainMenu *m)
+{
+    const char *const name[CO_ROWS] = { "New Game", "Load Game", "Players:", "Difficulty:", "Player 2:", "Player 3:", "Player 4:", "Player Icons:", "Camera Zoom:",
+                                       lang_chosen() ? "P2 Device:" : "Player 2 is:", lang_chosen() ? "P3 Device:" : "Player 3 is:",
+                                       lang_chosen() ? "P4 Device:" : "Player 4 is:" };
+    static const char *const diff[4] = { "Easy", "Normal", "Hard", "Impossible" }, *const zoom[3] = { "Off", "Normal", "Wide" };
+    static const char *const p2[3] = { "Automatic", "Bot", "Controller" };
+    static const char *const count[3] = { "2", "3", "4" };
+    const char *choice[CO_ROWS] = { NULL, NULL, count[(fe_coop.players - 2) % 3u], diff[fe_coop.difficulty & 3], fe_coop.who2 ? guest_name(fe_coop.who2 - 1) : "As player 1",
+                                    fe_coop.who3 ? guest_name(fe_coop.who3 - 1) : "As player 1", fe_coop.who4 ? guest_name(fe_coop.who4 - 1) : "As player 1", fe_coop.icons ? "On" : "Off",
+                                    zoom[fe_coop.zoom % 3], p2[fe_coop.p2 % 3], p2[fe_coop.p3 % 3], p2[fe_coop.p4 % 3] };
+    uint16_t t[48];
+    const int big = mm[8].font, small = mm[3].font;
+    const float mid = 320.0f;
+    hud_gl_text_box(big, ascii16(t, 48, "Co-op"), mid - 200, 30, 400, 30, 0, 0, 0, 0xffb9c6d8u);
+    for (int r = 0; r < CO_ROWS; r++) {
+        if (!FE_CO_ROW_ON(r)) continue;
+        uint32_t c = r == m->vs_row ? 0xff9fd2f0u : 0xffb0b0b0u;
+        float y = (float)FE_CO_ROW_Y(r);
+        if (r < CO_ROW_PLAYERS) { hud_gl_text_box(big, ascii16(t, 48, name[r]), mid - 200, y, 400, 30, 0, 0, 0, r == m->vs_row ? 0xff9fd2f0u : 0xff707880u); continue; }
+        hud_gl_text_box(small, ascii16(t, 48, name[r]), 110, y, 200, 26, 1, 0, 0, c);
+        hud_gl_text_box(small, ascii16(t, 48, "<"), 330, y, 20, 26, 0, 0, 0, c);
+        hud_gl_text_box(small, ascii16(t, 48, choice[r]), 350, y, 180, 26, 0, 0, 0, c);
+        hud_gl_text_box(small, ascii16(t, 48, ">"), 530, y, 20, 26, 0, 0, 0, c);
+    }
 }
 
 static void mm_draw(const FeMainMenu *m)                                    /* drawScreen 0x78F50 */
 {
     switch (m->state) {
-    case MM_MENU: hud_gl_draw(mm, 12); break;                   /* 8 + the 4 choices */
+    case MM_MENU: names_free(); hud_gl_draw(mm, 12); hud_gl_draw(&mm_vs, 1); hud_gl_draw(&mm_co, 1); break;     /* 8 + the 4 choices + the port's two */
     case MM_PRESS_START:
         hud_gl_draw(&mm[1], 1);
         if (fe_title_languages > 1) mm_languages(m); else hud_gl_draw(&mm[4], 1);
         break;
-    case MM_DIFFICULTY: hud_gl_draw(mm, 8); break;
+    case MM_DIFFICULTY: names_free(); hud_gl_draw(mm, 8); hud_gl_draw(&mm_imp, 1); break;
+    case MM_VERSUS:
+        names_free();
+        hud_gl_draw(mm, 1);                             /* the list's picture, dark behind the rows */
+        screen2d_rect(0, 0, screen2d_width(), 480, 0, 0, 0, 185);
+        hud_gl_draw(&mm[2], 2);                         /* the help's button and word */
+        mm_versus(m);
+        break;
+    case MM_COOP:
+        names_free();
+        hud_gl_draw(mm, 1);
+        screen2d_rect(0, 0, screen2d_width(), 480, 0, 0, 0, 185);
+        hud_gl_draw(&mm[2], 2);
+        mm_coop(m);
+        break;
     default: break;
     }
 }
@@ -744,14 +902,60 @@ static void ls_hero(const FeLevelSelect *s)                        /* 0x763C7 */
 {
     lsB[0].tex = s->item < 6 ? 1 : s->item < 9 ? 2 : 3;     /* the map from nearby: Moria's, Rohan's, the Deep's plan (0x77DF4) */
     lsB[5].wtext = hud_string((uint32_t)(s->character + 0x74));
+    static uint16_t extra_name[24];
+    if (s->character == 3 && heroes_extra() >= 0) lsB[5].wtext = ascii16(extra_name, 24, heroes_title(heroes_extra()));
     if (s->step == LS_CONFIRM_YES) { lsB[2].argb = 0xff4ddaf4u; lsB[1].tex = 34; }
     else { lsB[2].argb = 0xff678192u; lsB[1].tex = 33; }
     if (s->step == LS_CONFIRM_NO) { lsB[4].argb = 0xff4ddaf4u; lsB[3].tex = 36; }
     else { lsB[4].argb = 0xff678192u; lsB[3].tex = 35; }
 }
 
+/* an extra hero in the fourth hero's place on the carousel: his own figure from his level's file (the viewer's), standing */
+static int sel_cast = -1, sel_wait, sel_moves;
+static float sel_t;
+static void extra_drop(void)
+{
+    if (sel_cast >= 0) viewer_gl_free();
+    sel_cast = -1;
+}
+/* extra hero k (-1: none) standing in a part of the screen (GL's: y from below) */
+static void extra_stand(int k, int x, int y, int w, int h, float turn)
+{
+    int want = -1;
+    for (int i = 0; k >= 0 && i < viewer_gl_count(); i++) if (!strcmp(viewer_gl_name(i), heroes_cast(k))) want = i;
+    if (want != sel_cast) {
+        extra_drop();
+        sel_cast = want;
+        sel_wait = 3;               /* (his name first, then the disc) */
+        sel_moves = 0;
+        sel_t = 0;
+    }
+    if (want < 0) return;
+    if (sel_wait > 0) {
+        if (--sel_wait == 0) sel_moves = viewer_gl_load(want);
+        return;
+    }
+    if (sel_moves <= 0) return;
+    const float len = viewer_gl_length(0);
+    sel_t += scr_dt;
+    if (len > 0.0f) sel_t = fmodf(sel_t, len);
+    screen2d_end();
+    viewer_gl_port(x, y, w, h);
+    viewer_gl_draw(scr_w, scr_h, 0, sel_t, -1, 0, 1.0f, turn, 1.4f, 0.5f);
+    glViewport(0, 0, scr_w, scr_h);
+    view_2d();
+}
+static void extra_figure(const FeLevelSelect *s)
+{
+    const int k = s->character == 3 ? heroes_extra() : -1;
+    if (k >= 0) fe3d_show(3, 0);
+    const int h = (int)((float)scr_h * 0.55f), w = h * 13 / 10;
+    extra_stand(k, (scr_w - w) / 2, (int)((float)scr_h * 0.27f), w, h, 0.0f);   /* (where the fourth hero stands) */
+}
+
 static void ls_draw(const FeLevelSelect *s)                        /* 0x76EF0 */
 {
+    if (s->step != LS_CHARACTER && s->step != LS_CONFIRM_YES && s->step != LS_CONFIRM_NO) extra_drop();
     if (!ls_ready) ls_setup();
     if (((s->step != LS_MENU && s->step != LS_MAP) || s->next == FE_OPTIONS) && ls_fx_item != -2)
         ls_effects_off();
@@ -769,7 +973,9 @@ static void ls_draw(const FeLevelSelect *s)                        /* 0x76EF0 */
         figures_from(1, "xbox/UI/mainmenu.BFF", -1);   /* (the labels over them: not drawn yet) */
         for (int k = ls_character_count(); k < fe3d_count(); k++) fe3d_show(k, 0);
         carousel(s, scr_dt);
+        if (s->character == 3 && heroes_extra() >= 0) fe3d_show(3, 0);
         figures_draw();
+        extra_figure(s);
         hero_labels(s);
         break;
     case LS_CODES:
@@ -800,6 +1006,7 @@ static void buy_load(int hero, int in_play)
     hud_gl_free_shop();
     size_t n = 0;
     uint8_t *d = plat_file_load(path, &n);
+    if (d && hero == 4) guest_shop_picture(d, n, 0);     /* (an extra hero in his place: his picture and name) */
     int got = d ? hud_gl_load_shop(d, n) : 0;
     plat_free(d);
     plat_log(PLAT_LOG_INFO, "front end: shop textures %s: %d", path, got);
@@ -900,7 +1107,11 @@ static void buy_draw(const FeBuy *b)                               /* 0x6E1E0 */
     if (hero != buy_hero || (b->in_play != 0) != buy_play) { buy_load(hero, b->in_play != 0); buy_setup(b); }
     buy_update(b);
     hud_gl_draw(buy, 29);
-    if (!b->in_play) {   /* between levels the hero (0xCA430: only the current hero shown) */
+    if (!b->in_play && heroes_playing() >= 0) {      /* an extra hero: himself, standing, where the hero shows the moves */
+        const int h = (int)((float)scr_h * 0.5f), w = h * 13 / 10;
+        const float mid = (514.0f + page_shift()) * (float)scr_h / 448.0f;      /* (the page's point 514, as the hero's) */
+        extra_stand(heroes_playing(), (int)mid - w / 2, (int)((float)scr_h * 0.19f), w, h, 0.0f);
+    } else if (!b->in_play) {   /* between levels the hero (0xCA430: only the current hero shown) */
         char rel[48];
         static const char code[5] = { 'a', 'a', 'l', 'g', 'i' };
         snprintf(rel, sizeof rel, "xbox/UI/upgbig%c.BFF", code[hero >= 1 && hero <= 4 ? hero : 1]);
@@ -959,6 +1170,8 @@ static void table_load(int id, const char *rel)
 
 static HudSprite opt_voice[3];      /* its line, its ring, its knob: the row's above, lower */
 static HudSprite opt_rate;          /* the last row's name; its choices are what the sound's row had */
+static HudSprite opt_imp[3];        /* the fourth difficulty: the chosen one's pair of records and its word, right of Expert's */
+#define OPT_IMP_DX 116
 static HudSprite opt_fps[7];        /* the counter's row: name, the two choices' records, On and Off (the subtitles' row's, lower) */
 static HudSprite opt_tex[10];       /* the textures' row: name, the three choices' records, their words (the sound's row's, lower) */
 static int opt_move[9];             /* how far each row is from its place on the Xbox (nine where six were) */
@@ -999,6 +1212,10 @@ static void opt_setup(void)                                        /* 0x7AAF0 (t
         for (int i = 0; i < 7; i++) opt_fps[i].y += opt_move[7];
         for (int i = 0; i < 10; i++) opt_tex[i].y += opt_move[8];
     }
+    static uint16_t imp[24];
+    opt_imp[0] = opt[25]; opt_imp[1] = opt[26]; opt_imp[2] = opt[42];
+    for (int i = 0; i < 3; i++) opt_imp[i].x += OPT_IMP_DX;
+    opt_imp[2].wtext = ascii16(imp, 24, "Impossible");
 }
 
 static HudSprite opt_more[3];
@@ -1015,7 +1232,20 @@ static void opt_choice(int first, int n, int lit, int which)
     }
 }
 
-static const uint16_t *ascii16(uint16_t *o, int n, const char *t) { return wide16(o, n, lang_word(t)); }
+/* one of the port's own words in the language chosen: the port's translation, else the language pack's (its "P:" words) */
+static const uint16_t *ascii16(uint16_t *o, int n, const char *t)
+{
+    const char *w = lang_word(t);
+    wide16(o, n, w);
+    if (w != t) return o;
+    const uint16_t *x = lang_text(o);
+    if (x != o) {
+        int k = 0;
+        for (; x[k] && k < n - 1; k++) o[k] = x[k];
+        o[k] = 0;
+    }
+    return o;
+}
 
 /* the cheats' list over the options: a dialog's box, small letters, what is on at the right */
 static void cheat_text(const char *t, float x, float y, float w, uint32_t c)
@@ -1194,7 +1424,10 @@ static void opt_update(const FeOptions *o)                         /* 0x7A9C0 + 
         opt[17].shown = opt[18].shown = 1;
         opt[19].shown = opt[20].shown = 0;
     }
-    opt_choice(21, 3, o->row == OPT_DIFFICULTY, gcfg_difficulty());
+    opt_choice(21, 3, o->row == OPT_DIFFICULTY, gcfg_difficulty_choice());
+    opt_imp[0].tex = o->row == OPT_DIFFICULTY ? 3 : 5;
+    opt_imp[1].tex = o->row == OPT_DIFFICULTY ? 2 : 4;
+    opt_imp[0].shown = opt_imp[1].shown = gcfg_difficulty_choice() == 3;
 }
 
 /* the glow by the current row's setting (0x7A540, the end of 0x7A9C0): on the slider's knob for
@@ -1220,7 +1453,7 @@ static void opt_glow(const FeOptions *o)
     case OPT_FRAMES: x = value_x[fe_settings.frames < 3 ? fe_settings.frames : 0]; break;
     case OPT_FPS: x = value_x[fe_settings.fps ? 0 : 1]; break;
     case OPT_TEXTURES: x = value_x[fe_settings.textures < 3 ? fe_settings.textures : 2]; break;
-    case OPT_DIFFICULTY: x = gcfg_difficulty() < 3 ? value_x[gcfg_difficulty()] : -1; break;
+    case OPT_DIFFICULTY: x = gcfg_difficulty_choice() == 3 ? value_x[2] + OPT_IMP_DX : value_x[gcfg_difficulty() < 3 ? gcfg_difficulty() : 2]; break;
     default: x = -1;
     }
     if (x < 0) return;
@@ -1278,15 +1511,6 @@ static void viewer_draw(const FeViewer *v)
     if (v->moves > 0) snprintf(line, sizeof line, "%s %d %s %d  %s", lang_word("Movement"), (int)v->move + 1, lang_word("of"), (int)v->moves, v->row ? "" : lang_word("(again and again)"));
     else snprintf(line, sizeof line, v->wait > 0 ? "Loading" : "Not on the disc");
     viewer_text(line, 46, 0, 0xffffffffu);
-    if (v->guest >= 0) {                                            /* (in the middle: the triangle and its words) */
-        uint16_t b[64];
-        snprintf(line, sizeof line, v->guest ? "In Aragorn's place now. Press again for Aragorn" : "Play as this one, in Aragorn's place");
-        ascii16(b, 64, line);
-        float tw = (float)hud_gl_text_width_w(0, b) + 28.0f, x = (640.0f - tw) * 0.5f;
-        unsigned p = hud_gl_ui_texture(8);
-        if (p) screen2d_quad(p, x, 418, x + 24, 442, 0, 0, 1, 1, 0xffffffffu, 1);
-        hud_gl_text_box(0, b, x + 28, 420, 400, 25, 1, 4, 1, v->guest ? 0xff4ddaf4u : 0xffffffffu);
-    }
     const char *const does[4] = { "Left / right: who", "Up / down: movement", v->row ? "This one again" : "All in a row", "Back" };
     static const int pic[4] = { -1, -1, 5, 6 };
     viewer_buttons(does, pic);
@@ -1299,6 +1523,7 @@ static void opt_draw(const FeOptions *o)                           /* 0x7A4D0 */
     opt_update(o);
     opt_glow(o);
     hud_gl_draw(opt, 45);
+    hud_gl_draw(opt_imp, 3);
     for (int i = 0; i < 3; i++) if (opt_more[i].shown) hud_gl_draw(&opt_more[i], 1);
     if (cheats_menu) { hud_gl_draw(opt_voice, 3); hud_gl_draw(&opt_rate, 1); hud_gl_draw(opt_fps, 7); hud_gl_draw(opt_tex, 10); }
 }
@@ -1459,7 +1684,18 @@ static void num_text(uint16_t *o, int v, const uint16_t *after)
 
 static void res_setup(void)                                        /* 0x71232 + 0x71A05 / 0x71970 */
 {
-    if (!res_loaded) { table_load(HUD_T_RS, "xbox/UI/endlvl.BFF"); res_loaded = 1; }
+    static int res_for = -1;                /* (whose picture hero 4's is: an extra hero's, or -1 Isildur's) */
+    if (res_loaded && res_for != heroes_playing()) { hud_gl_free_table(HUD_T_RS); res_loaded = 0; }
+    if (!res_loaded) {
+        size_t n = 0;
+        uint8_t *d = plat_file_load("xbox/UI/endlvl.BFF", &n);
+        res_for = heroes_playing();
+        if (d) guest_shop_picture(d, n, 3);
+        int got = d ? hud_gl_load_table(HUD_T_RS, d, n) : 0;
+        plat_free(d);
+        plat_log(PLAT_LOG_INFO, "front end: xbox/UI/endlvl.BFF: %d textures", got);
+        res_loaded = 1;
+    }
     tpl_into(res, gt_template(GT_RESULTS), 44, HUD_T_RS);
     int hero = gcfg_hero();
     res[0].tex = gcfg_mission_file == 1 ? 3 : (hero >= 1 && hero <= 4 ? hero - 1 : 0);   /* the hero's picture */
@@ -1806,7 +2042,8 @@ void fe_gl_render(int w, int h, float dt)
         mm_update(m, dt);
         /* 1.15 x from line 4 for the list with the heroes' heads; 1.09 x from line 40 for the title (69 to 402), with room between
            it, what stands under it and the help (on request) */
-        if (m->state == MM_MENU) view_begin(417, 4, 0.0f, 0); else view_begin(440, 40, 0.0f, 0);
+        if (m->state == MM_VERSUS || m->state == MM_COOP) view_begin(480, 0, 0.0f, 0);
+        else if (m->state == MM_MENU) view_begin(417, 4, 0.0f, 0); else view_begin(440, 40, 0.0f, 0);
         mm_draw(m);
         pfx_draw();
         view_end();

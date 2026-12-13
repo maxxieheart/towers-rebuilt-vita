@@ -77,8 +77,12 @@ films, `mute` keeps it silent, `log-hero` writes the hero's position to the log 
 off the motion blur in cut-scenes (only for comparing).
 `auto` makes it play by itself (for tests: every level for 60 s, then the next).
 
-Language: the title asks for it (left / right, CROSS or START) when the data folder has `lang/de.txt`, `fr.txt`, `es.txt`, `it.txt`
-(`python -I tools/lang_files.py <folder>`, then to `ux0:data/lotr/lang/`); CIRCLE on the main menu comes back to it. All texts and subtitles
+Smoothed edges (Vita): the picture is drawn with 4 samples a pixel (measured in one level: 58 frames a second against 60 plain).
+`LOTR_MSAA=0` in game.txt draws it plain, `LOTR_MSAA=2` with 2 samples.
+
+Language: the title asks for it (left / right, CROSS or START) when the data folder has `lang/` (`index.txt` and each language's `<code>.txt` and `<code>.glyphs`:
+`python -I tools/lang_files.py out/lang <TooTawersRecomp>`, then to `ux0:data/lotr/lang/`; 38 languages beside English, the row shows
+the one pointed at and its neighbours, a language with letters of its own under its English name until it is chosen); CIRCLE on the main menu comes back to it. All texts and subtitles
 and the spoken lines in the levels and their scenes; the films speak English (with subtitles). Some words are pictures and stay English
 ("perfect", "upgrade points", "Level").
 
@@ -86,17 +90,54 @@ Films: in the options from the main menu or the map, "Extras", "Films": all of t
 
 The language, the volumes and the subtitles chosen in the options are remembered when the game is closed; the difficulty is in the saved game.
 
+Impossible: the fourth difficulty, right of Expert on the new game's row and in the options. It is the game's Expert with one rule more: a blow on a hero
+with more than half his health leaves him half at most (and never fells him), a blow on a hero with half or less fells him. So any enemy's second blow
+is the end, until a potion brings him over half again. The saved game knows three difficulties only, so Impossible is kept with the options: while it is on,
+every saved game of Expert plays on Impossible (the options' Difficulty row shows it and changes it). Three trophies are for it; none of them is needed for the platinum.
+
 Characters: in the options from the main menu or the map, "Extras" (where the Xbox has the vibration), RIGHT to "Characters", CROSS.
 All 49 of the game's characters with what they hold, going through their movements one after the other. LEFT / RIGHT: who. UP / DOWN:
 the movement before or after, which then goes round and round; CROSS: all in a row again. The left stick turns him and goes up and down
 him, the right one brings him nearer. CIRCLE: back.
-TRIANGLE (17 of them: the Fellowship's others, Elrond, the elves, Rohan's captain, Treebeard, Sauron, Saruman, the Ringwraith, Lurtz, the
-Uruk-hai, an orc, the cave troll): play as this one in Aragorn's place, with Aragorn's strength and upgrades and his own weapons, stance, walk and blows, in every
-level and scene where the hero is Aragorn or Isildur, until it is pressed again.
+(Until 2026-12-06 TRIANGLE here put one of 17 of them into Aragorn's place. That is gone: the extra heroes below took its place.)
+
+Extra heroes: on the character select (a place on the map chosen, from the Gates of Moria on), once Isildur is unlocked (the last level and
+the secret one done): RIGHT from Isildur goes on to Boromir, Gandalf, Frodo, Lurtz, Elrond, the Berserker and Sauron, then to Gimli; LEFT the other way.
+Each is a hero of his own, as in the Extra Heroes mod of TooTawersRecomp: he plays as the fourth hero (Isildur's levels, moves to buy and strength), starts at
+level 1 with nothing bought and keeps his own experience, upgrades and finished levels. Theirs are kept in `HEROES.SAV` beside the saved games, one set
+for all saved games, written when a game is saved; a saved game itself always holds Isildur's, so it is the same with or without them.
+He is drawn with his own model, weapons, stance, walk and blows, in a level's scenes too. Gandalf and Sauron have no bow: their shot is a bolt of light, blue and red
+(it strikes as an arrow does). Frodo and the Berserker have no bow either: they throw stones (the level's thrown rock; they too strike as arrows do). Lurtz shoots with his own bow.
+Not yet as the mod: their own lines on the select, their shots (Gandalf's and Sauron's bolt, Frodo's stones), their names in the shop, Frodo's smaller moves.
+`heroes` in game.txt offers them (and Isildur) from the start; `level N extra K` goes straight into a level as one (tests).
 
 Survival: in the options from the main menu or the map, "Extras", "Survival", CROSS. Waves of enemies without end on the ground floor of the
 tower of Orthanc, each bigger and tougher, every fifth with a troll; after a wave some health and arrows come back. From the map with your
 hero's own upgrades, from the main menu with all skills. The best result is kept. Experience from it is not.
+
+Versus (work in progress): on the main menu, "Versus", CROSS. Its set-up: Mode (Deathmatch; Find the Shield: a shield lies somewhere on the map - the line under the banner says how far
+and which way from player 1, the word SHIELD stands over it - and no blow counts until somebody walks onto it; its carrier, with SHIELD over
+his mark, deals a third more; felling the carrier is a point and the shield lies somewhere new, the carrier felling the other is two points,
+the first to the "Rounds to win" number wins; Troll Battle (2) or (4): cave trolls with more health, two or four each for himself,
+in Balin's Tomb or on Amon Hen; Team Deathmatch: players 1 and 3, orange, against 2 and 4, red; Free-for-all of three or of four, each for
+himself - players 3 and 4 have a "Player 3" and "Player 4" row for their figure and are the third and fourth controller when connected, else the bot; every hero has his health under his mark, a round ends when one side is left), Player 1 and Player 2 (the four heroes and seventeen of the game's other characters; the other
+players are player 1's hero again, any other of the four heroes or any of those seventeen, beside any hero; they move and strike as
+player 1's hero does, with their own figure and weapons. Players 3 and 4 have a smaller health sword under players 1 and 2's, each with a small gauge beside it; player 2's gauge is at the bottom right), Arena (twelve levels, without their story), Rounds to win (3, 5, 7) and "Player 2 is": Automatic (a second
+controller when one is connected, else the bot), Bot, Controller. With three or four players there is a "Player 3 is" and a "Player 4 is" row too, the same choices for
+the third and fourth controller (Controller with none connected: he stands still); the Co-op screen has the same two rows. LEFT and RIGHT change a row, CROSS on "Start Match" or START begins. On Amon Hen, in Fangorn Forest, on the
+Plains of Rohan, the Breached Wall and in the Hornburg Courtyard a few of the level's orcs and Uruk-hai are in the arena (other ones each match, eight at most, never in a
+Troll Battle): they fight whoever is near, their blows count only in a round, the slain stay so for the match and count for whoever stood nearest. The "Orc with shield" has a shield that halves every
+blow on him until it breaks (six blows; one of 100 or more counts twice); it is whole again each round. A round
+begins with a countdown and ends when one's health is gone; "P1" and "P2" stand over the heroes, player 2's health sword is at the top right.
+After the match its results stay until a button is pressed; then the main menu and the game in progress are back as they were. Nothing of a
+match is saved and its level gives no story trophies (a match has its own: rounds and matches won, as whom, in which mode). `p2pad=N` in game.txt takes controller port N for player 2.
+
+Co-op (work in progress): on the main menu, "Co-op", CROSS; then "New Game" or "Load Game" with CROSS. "Players" is 2, 3 or 4 (with 3 or 4 a
+"Player 3" / "Player 4" row for each one's figure; they are the third and fourth controller when connected, else the bot). A second hero plays the levels beside
+the first: a bot that keeps by player 1 and fights the enemies near, or a second controller ("Player 2 is"). "Player 2" makes him somebody else
+of the cast where the hero in play allows it (Aragorn, Isildur, the extra heroes); "Player Icons" puts P1 / P2 over the heroes; "Camera Zoom"
+lets the camera draw back as the two part. When he falls he stands again beside player 1 after eight seconds with half his health; left far
+behind, he is put beside player 1. The level is lost when player 1 falls, as alone. A game begun or loaded from the main menu's own rows is for one.
 
 Cheats: in the options, "Extras", "Cheats", CROSS. The first five are switches and stay on until they are switched
 off or the game is closed; the others (health, arrows, experience, skills) need a level: pause it, Options, Extras. What they give is
@@ -106,6 +147,7 @@ them). With it on, at once.
 
 ## When something goes wrong
 
+(The public download is built with `LOTR_RELEASE`: it writes no log and takes none of the tests' words in game.txt; build it yourself without that for a log.)
 The program writes `ux0:data/lotr/game-log.txt` (the one before is kept as
 `game-log-previous.txt`). Copy it to the PC (`from-vita\<date>\`) with photos of what looked wrong.
 The log's last lines say how fast each level ran ("FPS ..."), and in automatic runs (`auto`) every 10 s in a level a

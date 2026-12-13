@@ -1,4 +1,7 @@
 /* Object registry and level object loading - see object.h. */
+#include "player/second.h"
+#include "player/versus.h"
+#include "player/coop.h"
 #include "world/level_heap.h"
 #include "../camera/camera.h"
 #include "object.h"
@@ -99,13 +102,16 @@ Obj *world_get_obj(uint32_t hash)
     return NULL;
 }
 
+int world_player_asked;   /* (how often a script asked for "playerObj": the second hero's set-up, script/ldo.c) */
 Obj *get_obj(const char *name)
 {
     static uint32_t player_hash;
     if (!player_hash) player_hash = lua_hash_string("playerObj");
     uint32_t h = lua_hash_string(name);
-    if (h == player_hash) return world.player;
-    return world_get_obj(h);
+    if (h == player_hash) { world_player_asked++; return second_lookup(world.player); }
+    Obj *o = world_get_obj(h);
+    if (o && o == world.player) world_player_asked++;
+    return second_lookup(o);
 }
 
 int world_row(int t, Obj ***v)
@@ -186,6 +192,28 @@ static void flock_create(const uint8_t *record)
 }
 
 static const ObjClass placeholder_class = { "placeholder", NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+
+Obj *world_load_object(const uint8_t *record, uint32_t hash);
+/* (the second hero's weapons) a copy of a level object: its record copied, under another hash, made and started as
+   the load does; NULL when its record is not in the level's file */
+Obj *world_clone_object(Obj *o, uint32_t hash_xor)
+{
+    const Bundle *b = level_assets;
+    if (!b || !o || !o->record) return NULL;
+    for (uint32_t i = 0; i < b->count; i++) {
+        if (bundle_tag(b, i) != 500 || bundle_data(b, i) != (const uint8_t *)o->record) continue;
+        uint32_t size = bundle_asset_size(b, i);
+        uint8_t *r = level_alloc(size);
+        if (!r || size < 16) return NULL;
+        memcpy(r, o->record, size);
+        Obj *n = world_load_object(r, o->hash ^ hash_xor);
+        if (!n) return NULL;
+        if (n->cls && n->cls->init) n->cls->init(n);
+        obj_set_active(n, 1);
+        return n;
+    }
+    return NULL;
+}
 
 Obj *world_load_object(const uint8_t *record, uint32_t hash)
 {
@@ -286,7 +314,7 @@ Obj *world_load_object(const uint8_t *record, uint32_t hash)
 static void init_one(Obj *o, void *ctx)
 {
     int *player_done = ctx;
-    if (!*player_done && o->type == OBJT_ACTOR1) {
+    if (!*player_done && o->type == OBJT_ACTOR1 && !second_slot(o)) {
         o->flags49c = (o->flags49c & ~7u) | 1;
         if (o->cls && o->cls->init) o->cls->init(o);
         player_init_after_load(o);
@@ -408,7 +436,11 @@ int world_load_level(const Bundle *b)
     for (uint32_t i = 0; i < b->count; i++) {
         uint32_t tag = bundle_tag(b, i);
         if (tag == 700) pfx_level_asset(bundle_data(b, i), bundle_asset_size(b, i));
-        else if (tag == 500) world_load_object(bundle_data(b, i), bundle_name(b, i));
+        else if (tag == 500) {
+            if (versus_on && versus_arena_leaves_out(bundle_data(b, i), bundle_asset_size(b, i))) continue;
+            Obj *made = world_load_object(bundle_data(b, i), bundle_name(b, i));
+            if (made && made->type == OBJT_ACTOR1) second_build(bundle_data(b, i), bundle_asset_size(b, i), made);
+        }
     }
     load_mark("databases, effects, objects");
     /* end of parseBFFEntries: InitMachines (not in Bard mode), then the init walk over all
@@ -417,6 +449,7 @@ int world_load_level(const Bundle *b)
     load_mark("machines");
     int player_done = 0;
     world_foreach(0xFFFFCFFFu, init_one, &player_done);
+    second_after_init();
     load_mark("objects' init");
     return 0;
 }
@@ -424,7 +457,9 @@ int world_load_level(const Bundle *b)
 static void update_one(Obj *o, void *ctx)
 {
     float dt = *(const float *)ctx;
+    int his = second_enter_for(o);             /* (another hero's update with the player's statics his own) */
     if (o->cls && o->cls->update) o->cls->update(o, dt);
+    if (his) second_leave();
     o->flags101 &= 0x7F;
 }
 
@@ -473,11 +508,14 @@ int world_update(float delta_ms)
     /* step 3 */
     if (!world_bard_mode) {
         if (world.player) {                /* (a level always has its hero; tests may not) */
+            versus_frame(dt);
+            coop_frame(dt);
             player_update(dt);             /* ClPlayer::update (it updates the camera) */
             world_player_position[0] = world.player->pos.x;
             world_player_position[1] = world.player->pos.y;
             world_player_position[2] = world.player->pos.z;
             world_player_position[3] = 1.0f;
+            second_update_player(dt);
         }
     } else if (world_hooks.camera_update) {
         world_hooks.camera_update(ms);     /* ClGameCameraObj::update (the milliseconds) */

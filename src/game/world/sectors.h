@@ -35,6 +35,7 @@ extern float world_portal_hit_t;   /* where along dir the last crossing world_po
    sector reached and rect[s] the screen rectangle (x0, y0, x1, y1, -1..1) it was seen through; the sector count, or 0 (no
    portals, or no such sector: draw everything) */
 int world_portal_view(const float m[16], const float eye[3], int sector, uint8_t *seen, float (*rect)[4], int max);
+extern int world_portal_hero_sector;   /* the hero's sector (the floor under him), -1 none: also walked from when its box holds the eye */
 /* after it: whether a box of that sector lies within one of the openings it was seen through (planes through the eye and
    the openings' edges, as 0x44ac0 narrows the view); the camera's own sector always */
 int world_portal_box_seen(int sector, const float mn[3], const float mx[3]);   /* (0 too for a sector the walk did not reach) */

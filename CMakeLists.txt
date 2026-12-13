@@ -88,6 +88,7 @@ add_library(lotr_core STATIC
   src/game/world/spawner_bindings.c
   src/game/world/gamedb.c
   src/game/world/gamedata.c
+  src/game/world/heroes.c
   src/game/world/progression.c
   src/game/world/pathmap.c
   src/game/world/collision.c
@@ -123,6 +124,9 @@ add_library(lotr_core STATIC
   src/game/fx/pfx_level.c
   src/game/fx/pfx_draw.c
   src/game/player/player.c
+  src/game/player/second.c
+  src/game/player/coop.c
+  src/game/player/versus.c
   src/game/player/input.c
   src/game/player/combat.c
   src/game/player/weapon.c
@@ -180,7 +184,7 @@ if(LOTR_PLATFORM STREQUAL "pc")
     src/platform/xbox_texture.c src/platform/xbox_world.c src/platform/world_gl.c src/platform/gl_api.c
     src/platform/xbox_props.c src/platform/props_gl.c src/platform/xbox_chars.c src/platform/char_follow.c src/platform/chars_gl.c
     src/platform/weather.c src/platform/weather_gl.c src/platform/xbox_pfx.c src/platform/pfx.c
-    src/platform/pfx_gl.c src/platform/jobs.c src/platform/shadow_gl.c src/platform/label_gl.c src/platform/pfxdraw_gl.c src/platform/pfxdraw_load.c src/platform/screen2d_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/hud_gl.c src/platform/glow_gl.c src/platform/ground_light.c src/platform/haze_gl.c src/platform/trail_gl.c src/platform/ps2_texture.c src/platform/blur_gl.c src/platform/fe_gl.c src/platform/fe3d_gl.c src/platform/cast_gl.c src/platform/guest_gl.c src/platform/guest_moves.c src/platform/lang.c src/platform/hd_textures.c src/platform/viewer_gl.c src/platform/game_tables.c)
+    src/platform/pfx_gl.c src/platform/jobs.c src/platform/shadow_gl.c src/platform/label_gl.c src/platform/pfxdraw_gl.c src/platform/pfxdraw_load.c src/platform/screen2d_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/hud_gl.c src/platform/glow_gl.c src/platform/ground_light.c src/platform/haze_gl.c src/platform/trail_gl.c src/platform/ps2_texture.c src/platform/blur_gl.c src/platform/fe_gl.c src/platform/fe3d_gl.c src/platform/cast_gl.c src/platform/guest_gl.c src/platform/guest_shop.c src/platform/guest_moves.c src/platform/lang.c src/platform/hd_textures.c src/platform/viewer_gl.c src/platform/game_tables.c)
   target_include_directories(lotr_platform_gl PUBLIC src/platform PRIVATE ${SDL2_INCLUDE_DIRS})
   # pfxdraw_gl.c draws the game's particles (src/game/fx): the game code's headers and library
   set_source_files_properties(src/platform/pfxdraw_gl.c src/platform/fe_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/trail_gl.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/game)
@@ -192,6 +196,19 @@ if(LOTR_PLATFORM STREQUAL "pc")
 elseif(LOTR_PLATFORM STREQUAL "vita")
   include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
   add_compile_options(-mcpu=cortex-a9 -mfpu=neon)
+  # a vitaGL of your own in place of the SDK's (tools/vita/build_vitagl.sh makes one: lib/libvitaGL.a + include/vitaGL.h)
+  # the build for the public download: no log file or console lines, and game.txt takes the players' words only
+  option(LOTR_RELEASE "Vita: no logging, no test words in game.txt" OFF)
+  if(LOTR_RELEASE)
+    add_compile_definitions(LOTR_RELEASE)
+  endif()
+  set(LOTR_VITAGL_LIB vitaGL)
+  set(LOTR_VITAGL "" CACHE PATH "folder of a vitaGL library to use in place of the SDK's")
+  if(LOTR_VITAGL)
+    include_directories(BEFORE ${LOTR_VITAGL}/include)
+    set(LOTR_VITAGL_LIB ${LOTR_VITAGL}/lib/libvitaGL.a)   # (the file itself: a -L of the linker flags cannot come before it)
+    message(STATUS "vitaGL from ${LOTR_VITAGL}")
+  endif()
   set_source_files_properties(src/game/fx/pfx_draw.c src/game/fx/pfx_funcs.c src/game/fx/pfx_machine.c PROPERTIES COMPILE_OPTIONS -fsingle-precision-constant)   # (see x87 in it)
   add_library(lotr_platform STATIC src/platform/vita/plat_vita.c src/platform/vita/trophy_vita.c src/platform/sound_mix.c)
   target_link_libraries(lotr_platform PUBLIC SceAudio_stub SceNpTrophy_stub_weak SceSysmodule_stub)   # (+ the trophies: weak, the module is loaded when asked)   # the sound output (sound_mix.c)
@@ -201,14 +218,14 @@ elseif(LOTR_PLATFORM STREQUAL "vita")
     src/platform/xbox_texture.c src/platform/xbox_world.c src/platform/world_gl.c src/platform/gl_api.c
     src/platform/xbox_props.c src/platform/props_gl.c src/platform/xbox_chars.c src/platform/char_follow.c src/platform/chars_gl.c
     src/platform/weather.c src/platform/weather_gl.c src/platform/xbox_pfx.c src/platform/pfx.c
-    src/platform/pfx_gl.c src/platform/jobs.c src/platform/shadow_gl.c src/platform/label_gl.c src/platform/pfxdraw_gl.c src/platform/pfxdraw_load.c src/platform/screen2d_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/hud_gl.c src/platform/glow_gl.c src/platform/ground_light.c src/platform/haze_gl.c src/platform/trail_gl.c src/platform/ps2_texture.c src/platform/blur_gl.c src/platform/fe_gl.c src/platform/fe3d_gl.c src/platform/cast_gl.c src/platform/guest_gl.c src/platform/guest_moves.c src/platform/lang.c src/platform/hd_textures.c src/platform/viewer_gl.c src/platform/game_tables.c)
+    src/platform/pfx_gl.c src/platform/jobs.c src/platform/shadow_gl.c src/platform/label_gl.c src/platform/pfxdraw_gl.c src/platform/pfxdraw_load.c src/platform/screen2d_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/hud_gl.c src/platform/glow_gl.c src/platform/ground_light.c src/platform/haze_gl.c src/platform/trail_gl.c src/platform/ps2_texture.c src/platform/blur_gl.c src/platform/fe_gl.c src/platform/fe3d_gl.c src/platform/cast_gl.c src/platform/guest_gl.c src/platform/guest_shop.c src/platform/guest_moves.c src/platform/lang.c src/platform/hd_textures.c src/platform/viewer_gl.c src/platform/game_tables.c)
   target_include_directories(lotr_platform_gl PUBLIC src/platform src/platform/vita)
   # pfxdraw_gl.c draws the game's particles (src/game/fx): the game code's headers and library
   set_source_files_properties(src/platform/pfxdraw_gl.c src/platform/fe_gl.c src/platform/play2d_gl.c src/platform/level_state_gl.c src/platform/trail_gl.c PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR}/src/game)
   target_link_libraries(lotr_platform_gl PUBLIC lotr_core)
   target_link_options(lotr_platform_gl PUBLIC "-Wl,--wrap=shark_compile_shader_extended")   # (plat_vita_gl.c)
   target_link_libraries(lotr_platform_gl PUBLIC lotr_platform
-    vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub
+    ${LOTR_VITAGL_LIB} vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub
     SceGxm_stub SceDisplay_stub SceCtrl_stub ScePower_stub SceSysmem_stub SceIofilemgr_stub
     SceProcessmgr_stub SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub SceCommonDialog_stub
     SceAvPlayer_stub SceSysmodule_stub SceTouch_stub SceHid_stub SceMotion_stub stdc++ pthread m)
@@ -239,6 +256,8 @@ target_include_directories(echo_check PRIVATE src/platform)
 target_link_libraries(echo_check PRIVATE lotr_core)
 add_executable(save_check tests/save_check.c)
 target_link_libraries(save_check PRIVATE lotr_core)
+add_executable(heroes_check tests/heroes_check.c)
+target_link_libraries(heroes_check PRIVATE lotr_core)
 add_executable(pfx_level_check tests/pfx_level_check.c)
 target_link_libraries(pfx_level_check PRIVATE lotr_core)
 add_executable(frontend_check tests/frontend_check.c)
@@ -345,7 +364,7 @@ if(LOTR_PLATFORM STREQUAL "pc")
 endif()
 
 # ---- the game program: PC build/pc/lotr.exe, Vita build/vita/LOTR.vpk (title id LOTR00002) ----
-set(LOTR_GAME_SOURCES src/app/main.c src/app/level_view.c src/app/autoplay.c src/app/pacer.c src/app/trophies.c)
+set(LOTR_GAME_SOURCES src/app/main.c src/app/level_view.c src/app/autoplay.c src/app/pacer.c src/app/trophies.c src/app/hero_voice.c)
 if(LOTR_PLATFORM STREQUAL "pc")
   add_executable(lotr ${LOTR_GAME_SOURCES})
   target_include_directories(lotr PRIVATE src/app src/game)
@@ -374,7 +393,12 @@ elseif(LOTR_PLATFORM STREQUAL "vita")
       list(APPEND LOTR_SCE_FILES FILE ${LOTR_SCE}/${f} sce_sys/${f})
     endif()
   endforeach()
-  vita_create_vpk(LOTR.vpk LOTR00002 lotr.self VERSION 01.00 NAME "The Towers Rebuilt" ${LOTR_SCE_FILES})
+  # (+ the manual's pages, tools/vita_manual.py: the LiveArea's Manual button)
+  file(GLOB LOTR_MANUAL RELATIVE ${LOTR_SCE} CONFIGURE_DEPENDS ${LOTR_SCE}/manual/*.png)
+  foreach(f ${LOTR_MANUAL})
+    list(APPEND LOTR_SCE_FILES FILE ${LOTR_SCE}/${f} sce_sys/${f})
+  endforeach()
+  vita_create_vpk(LOTR.vpk LOTR00002 lotr.self VERSION 01.50 NAME "The Towers Rebuilt" ${LOTR_SCE_FILES})
 endif()
 
 # ---- Vita test app: build/vita/LOTRTest.vpk (title id LOTR00001) -------------------------

@@ -698,7 +698,7 @@ static void menu_part(int max_frames)
     size_t n = 0;
     uint8_t *mb = plat_file_load("xbox/UI/mainmenu.BFF", &n);
     if (!mb) { log_line("MENU: no xbox/UI/mainmenu.BFF (part skipped)"); return; }
-    int fe_ok = fe_gl_load(mb, n) == 0;
+    int fe_ok = fe_gl_load(mb, n, 1) == 0;
     plat_free(mb);
     static uint8_t *sb;   /* the Xbox startup: fonts, its own textures, and its strings for load / save (kept) */
     if (!sb) sb = plat_file_load("xbox/UI/startup.BFF", &n);

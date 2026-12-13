@@ -17,9 +17,12 @@ comparison tests). It is not a release target.
 ## Download
 
 A ready-made `LOTR.vpk` is on the [Releases page](https://github.com/maxxieheart/towers-rebuilt-vita/releases).
-It holds only the port's own program, its own bubble and LiveArea pictures, and a trophy pack
-with its own icons: still no game data. You still need your own discs and the steps below,
-except building:
+**Version 1.5** (a pre-release while it is tried out) adds Versus, co-op, seven extra heroes, the
+Impossible difficulty, 39 languages, 91 trophies and a manual behind the LiveArea's Manual button;
+**version 1.0** stays on the same page. Installing 1.5 over 1.0 keeps your saves. The download
+holds only the port's own program, its own bubble and LiveArea pictures, a trophy pack with its
+own icons, and the manual's pages (made without pictures from the game): still no game data. You
+still need your own discs and the steps below, except building:
 
 1. Read *What you need*: your discs, Python 3 and FFmpeg on the PC, and the Vita set-up.
 2. Extract your discs and convert the videos (step 1 below).
@@ -119,12 +122,28 @@ run `cmake --build build/vita` again:
   of the file; it needs the PC build's `fe_view`).
 - **Trophies**: `python tools/vita_trophies.py build/vita/sce_sys`. They need NoTrpDrm on the
   Vita.
+- **The manual** (46 pages for the Vita's screen behind the LiveArea's Manual button, laid out
+  after the game's printed manual; its pictures are stills from your disc and the game's own
+  screens): `bash tools/vita_manual_shots.sh` (needs the PC build), then
+  `python tools/vita_manual.py build/vita/sce_sys`. The control pages draw a plain Vita; with a
+  picture of your own at `build/vita/manual_shots/vita.png` they show that instead
+  (`python tools/vita_manual_device.py GUIDE.png` cuts one from a labelled controller guide picture).
+- **A vitaGL of your own** (optional; the SDK's works): `bash tools/vita/build_vitagl.sh <vitaGL checkout> build/vitagl`
+  builds one with `HAVE_ACCURATE_MSAA=1 DEPTH_STENCIL_HACK=1` beside the SDK's, and
+  `cmake build/vita -DLOTR_VITAGL=<full path>/build/vitagl` links it. Measured on a Vita over all
+  14 levels (vitaGL ee07531): the same frame rates and picture, 10 to 14 MB more graphics memory
+  free in a level. The depth and stencil then have no memory of their own, which vitaGL warns can
+  crash in some circumstances; none was met.
+- **The build for a public download**: `-DLOTR_RELEASE=ON` at the configure step. It writes no log
+  file and no console lines, and `game.txt` takes the players' words only (`novideo`, `mute`,
+  `heroes`, `subtitles`, `back-touch`, `stick-attack`, `no-hd`, `p2pad=N`, `LOTR_MSAA=N`); the tests'
+  words and switches are left out.
 - **The port's own pictures instead** (as in the download, nothing from the game):
   `python tools/release_art.py build/release_art`, copy `build/release_art/sce_sys` into
   `build/vita/`, then `python tools/vita_trophies.py build/vita/sce_sys --plain build/release_art/trophy`.
-- **German, French, Spanish and Italian texts**: `tools/lang_files.py`, from a checkout of
-  [TooTawersRecomp](https://github.com/Gumpolas/TooTawersRecomp). Copy the output to
-  `ux0:data/lotr/lang/`.
+- **The other languages' texts** (38 beside English): `python -I tools/lang_files.py out/lang <TooTawersRecomp>`,
+  from a checkout of [TooTawersRecomp](https://github.com/Gumpolas/TooTawersRecomp). `make_for_vita.ps1`
+  then puts them into the data folder (`ux0:data/lotr/lang/`, 18 MB).
 - **Sharper textures**: `tools/hd_textures.py` (Real-ESRGAN). Copy the output to
   `ux0:data/lotr/hd/`.
 
@@ -145,6 +164,12 @@ log to `ux0:data/lotr/game-log.txt`.
 
 ## What's new in this port
 
+**In version 1.5**, from [AJ170's fork](https://github.com/AJ170/towers-rebuilt-vita): Versus
+(with Troll Battle, Find the Shield, Free-for-all and Team Deathmatch, for two to four players),
+co-op for two to four players, seven extra heroes on the character select, the Impossible
+difficulty, 39 languages, 91 trophies, the Vita manual, smoothed edges on the Vita, and a fix for
+the game being suspended by the system. Each is described in the list below.
+
 Everything the original game has is kept. On top of it, this port adds:
 
 - **Extra checkpoints** in long levels that have none in the original: after the cave
@@ -154,23 +179,64 @@ Everything the original game has is kept. On top of it, this port adds:
   checkpoint* next to the game's own *Replay mission* and *Exit to menu*.
 - **A character viewer** (Options → Extras → Characters): all 49 of the game's characters,
   turned and played through their movements.
-- **Guest heroes**: 17 of the game's characters can be played in Aragorn's place, with
-  their own moves and weapons, chosen in the character viewer.
+- **Extra heroes**: Boromir, Gandalf, Frodo, Lurtz, Elrond, the Berserker and Sauron on the
+  character select, after Isildur, once he is unlocked. Each is a hero of his own: he starts at
+  level 1 and keeps his own experience, upgrades and finished levels. After the Extra Heroes
+  mod as it is in TooTawersRecomp (see Credits).
+- **Versus** (main menu; work in progress): player 1 against player 2 on any of twelve levels without
+  their story, as any of the four heroes or seventeen more of the game's characters (Gandalf, Boromir,
+  Saruman, Sauron, the cave troll ...). Rounds to three, five or seven wins, a countdown, the same health
+  for both, a camera that keeps both in view, each player's health sword, and the match's results.
+  *Mode: Troll Battle* is cave troll against cave troll in Balin's Tomb or on Amon Hen, two of them or
+  four, each for himself. *Mode: Find the Shield*: a shield lies somewhere on the map and no blow counts
+  until somebody takes it; its carrier deals a third more, felling him is a point (the shield then lies
+  somewhere new), his felling the other is two. On Amon Hen, in Fangorn, on the Plains of Rohan, the
+  Breached Wall and in the Hornburg's courtyard a few of the level's own orcs and Uruk-hai are spread
+  over the arena and fight whoever is near (not in a Troll Battle). The shield orc's shield halves
+  every blow on him until it breaks (six blows, a heavy one counts twice). Player 2 is a bot
+  on the handheld, or a second controller when one is connected (*Player 2 is: Automatic / Bot /
+  Controller*; untested with a real second controller). *Mode: Team Deathmatch* (players 1 and 3 against
+  2 and 4) and *Free-for-all* (three or four, each for himself): players 3 and 4 have rows of their own
+  for their figure and take the third and fourth controller when connected (untested with real ones),
+  else the bot; a team-mate's blow does not land. Each round a health pickup lies in the middle and
+  arrows to either side, for whoever reaches them first; everybody starts a round with ten arrows
+  and can loose one a second at most. A bot takes to its bow now and then: it steps back, looses two
+  and comes on again.
+  A shot is aimed at the nearest opponent in front of the shooter and flies straight (a step aside
+  dodges it); a team-mate's shot does not land. The set-up screens, the round's banners and the results are
+  in the language chosen (the language packs' own words for them).
+  The countdown ticks, and the round's start, a round won and the match won have a chime (the game's
+  own sounds). The modes and their rules follow TooTawersRecomp's.
+- **Co-op** (main menu; work in progress): the story's levels with a second hero beside the first: New
+  Game or Load Game from the Co-op screen, with Difficulty, Player Icons (P1 / P2 over the heroes),
+  Camera Zoom (the camera draws back as the two part) and who plays player 2 (a bot that keeps by player 1
+  and fights, or a second controller). A fallen hero stands again after a few seconds. *Players* is
+  2, 3 or 4: players 3 and 4 take the third and fourth controller when connected (untested with real
+  ones), else the bot, and have a row each for their figure. All play the first player's hero (or a
+  figure of the cast in his place).
 - **Survival** (Options → Extras → Survival): endless waves of enemies on the ground floor
   of Orthanc, each wave bigger and tougher; the best result is kept.
 - **A voices volume slider** in the options, next to music and effects. (The original's
   mono / stereo / surround row did nothing on the Vita.)
 - **A Controls page** (Options → Extras → Controls): every move's button can be changed,
   including what the right stick does; *Default buttons* puts the game's own back.
-- **Five languages**: English, German, French, Spanish and Italian, for the menus, subtitles
-  and voices (the translations come from the community, see Credits).
+- **Impossible**, a fourth difficulty right of Expert (the new game's row and the options): Expert, and any
+  enemy's second blow fells the hero. The idea and the rule are TooTawersRecomp's.
+- **39 languages** for the menus and subtitles: English and the 38 of the community's translations
+  (see Credits), among them Russian, Japanese, Chinese, Korean, Arabic, Hebrew, Hindi and Thai, with
+  their own letters. German, French, Spanish and Italian also have the disc's spoken lines; the port's
+  own menu words (Extras, Controls, Survival) are translated in those four and English in the others.
+  On the title's row every language has its name in its own script (Greek, Cyrillic, Hebrew, Arabic, Hindi, Thai,
+  Japanese, Korean, Chinese: small pictures, `tools/lang_names.py`, held only while the row shows).
 - **Sharper textures**: *Textures: Regular / 2x / 4x* in the options, from the community's
   GameCube HD pack and upscaled pictures (see Credits).
 - **Frame rate and an FPS counter**: *Frame Rate: Auto / 60 / 30* and *FPS Counter* in the
   options (Select toggles the counter in a level).
 - **The cheats in the options**: a Cheats page with all 13 of the game's codes as switches.
 - **The films** and the trailer can be watched again from the extras.
-- **Trophies**: 22 Vita trophies (levels, heroes, hero levels), with the NoTrpDrm plugin.
+- **Trophies**: 91 Vita trophies with the NoTrpDrm plugin, TooTawersRecomp's ninety achievements and a
+  platinum: the levels, heroes and hero levels (the platinum's 21), Impossible, the extra heroes,
+  co-op, Versus, Find the Shield, Troll Battle, Free-for-all and Team Deathmatch.
 - **A Vita bubble and LiveArea** made from your own discs.
 - **Wide-screen menus**: the map, hero choice, codes, load and save pages fill the Vita's
   screen.
@@ -271,6 +337,11 @@ This port stands on the work of many people. Thank you all.
   code is part of this port. The trophies' names and descriptions follow its achievements
   (MIT).
 
+**Version 1.5**
+- **[AJ170](https://github.com/AJ170)**: Versus and co-op, the extra heroes, Impossible, the 38
+  community languages in the port, the 91 trophies, the Vita manual, smoothed edges and the
+  suspend fix, in [their fork](https://github.com/AJ170/towers-rebuilt-vita) (MIT).
+
 **The community's mods and packs**
 - **The Two Towers: Definitive Mod** by [The128ReBits](https://github.com/The128ReBits) (MIT):
   the idea of the guest heroes and survival mode, and the bone tables that let guests move
@@ -278,7 +349,7 @@ This port stands on the work of many people. Thank you all.
 - **HD Texture Remaster** (the GameCube high-resolution texture pack) by The128ReBits: the
   sharper textures. You need your own copy; `tools/hd_pack.py` matches its pictures to the
   game's textures.
-- **The translations** (German, French, Spanish, Italian) from TooTawersRecomp's community,
+- **The translations** (38 languages) and their letters' pictures from TooTawersRecomp's community,
   made with The128ReBits' language tools (MIT). `tools/lang_files.py` builds them from a copy
   of TooTawersRecomp. See [docs/third-party.md](docs/third-party.md).
 - **[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN)** by Xintao Wang et al.: upscales the

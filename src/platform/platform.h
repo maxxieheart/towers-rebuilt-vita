@@ -82,6 +82,12 @@ void  plat_free(void *p);
 
 /* ---- time ------------------------------------------------------------------------ */
 
+/* Tests: where the calling thread is now (a text that stays). The Vita with LOTR_WATCH=1 logs every thread's when none has moved
+   for five seconds (a load that stops); elsewhere nothing. */
+void plat_crumb(const char *what);
+/* (the same tests) another thread gives its name: its place in the watch's list (-1 none), for marks of its own */
+int  plat_watch_me(const char *name);
+void plat_crumb_of(int place, const char *what);
 uint64_t plat_ticks_us(void);      /* monotonic microseconds */
 
 /* ---- sound effects -------------------------------------------------------------- */
@@ -118,6 +124,10 @@ int  plat_stream_playing(int handle);
    plat_stream_play names. Voices and streams of the level before are stopped. 0 = ok. On the
    Vita the sound output starts with the first call (sound_mix.c). */
 int  plat_sound_level(const char *level);
+/* Waves of another level's effects bank added after the loaded one's (the extra heroes' voices): index[i] = the wave's place in
+   that bank, longest[i] = seconds kept of it (0 = all); wave[i] = its number for plat_sfx_play, -1 = not there. They go with the
+   loaded bank. Returns how many were added. */
+int  plat_sfx_borrow(const char *bank, const int *index, const float *longest, int count, int *wave);
 /* The echo of the place (DirectSound's I3DL2 listener, the Xbox's SetI3DL2Listener): what the
    voices send to it comes back as reflections and a fading reverberation. Levels in 1/100 dB
    (room -10000: none), times in seconds, diffusion / density in per cent. */
@@ -171,6 +181,12 @@ typedef struct {
     int quit;        /* the window was closed (PC) */
 } PlatPad;
 void plat_poll_pad(PlatPad *p);
+/* A second controller, for the second player: 1 and *p filled when there is one, else 0. PC: the second SDL game controller.
+   Vita: a controller on the ports a PS TV (or a handheld with a controller plugin that works as one) gives them, 1 to 4: the
+   second one connected, as the first is also what port 0 reads; plat_pad2_port (game.txt "p2pad=N") names the port instead. */
+int plat_poll_pad2(PlatPad *p);
+int plat_poll_pad_nth(int n, PlatPad *p);                /* the n-th controller connected (2-4): 1 = there is one */
+extern int plat_pad2_port;                              /* Vita: 0 = chosen as above (default), 1-4 = this port */
 extern int plat_back_touch;                             /* Vita: 1 = the rear touch pad is White / Black (default 0) */
 
 int  plat_video_init(const char *title, int w, int h);  /* 0 = ok; Vita ignores w, h */

@@ -5,8 +5,9 @@
         <out>/trophy/ICON0.PNG, TROP000.PNG ...                                         (for tools/vita_trophies.py --plain)
 
 Nothing here comes from the game: everything is drawn (two towers at dusk; a medallion per trophy in its grade's colour,
-with the group's sign: towers for the levels, sword and arrow for the heroes, chevrons for the hero levels, a star
-for the platinum) and the
+with the group's sign: towers for the levels, sword and arrow for the heroes, chevrons for the hero levels, a peak
+for Impossible, a ring of stars for the extra heroes, two shields for co-op, crossed swords for Versus, a club for
+Troll Battle, a banner for Free-for-all and Team Deathmatch, a star for the platinum) and the
 words are written with a Windows serif font (Palatino Linotype, else Georgia). They can be published with the code.
 tools/vita_livearea.py and tools/vita_trophies.py make the game's own pictures from the player's discs instead.
 """
@@ -128,6 +129,15 @@ def icon():
     return im.resize((128, 128), Image.LANCZOS)
 
 
+def sword(kd, c, w):
+    """an upright sword, point up, centred on c across a w x w square"""
+    bw = w * 0.05
+    kd.polygon([(c - bw, w * 0.70), (c - bw, w * 0.16), (c, w * 0.08), (c + bw, w * 0.16), (c + bw, w * 0.70)], fill=255)
+    kd.rectangle((c - w * 0.15, w * 0.68, c + w * 0.15, w * 0.72), fill=255)                  # the guard
+    kd.rectangle((c - bw * 0.8, w * 0.72, c + bw * 0.8, w * 0.86), fill=255)                  # the grip
+    kd.ellipse((c - bw * 1.5, w * 0.85, c + bw * 1.5, w * 0.91), fill=255)                    # the pommel
+
+
 def emblem(group, w):
     """the white shape of a trophy group on a w x w square (L mode, 255 = the shape)"""
     m = Image.new("L", (w, w), 0)
@@ -137,12 +147,7 @@ def emblem(group, w):
         two_towers(d, w, w, w * 0.84, 1.0, 255)
     elif group == "heroes":                     # a sword crossed with an arrow
         k = Image.new("L", (w, w), 0)
-        kd = ImageDraw.Draw(k)
-        bw = w * 0.05
-        kd.polygon([(c - bw, w * 0.70), (c - bw, w * 0.16), (c, w * 0.08), (c + bw, w * 0.16), (c + bw, w * 0.70)], fill=255)
-        kd.rectangle((c - w * 0.15, w * 0.68, c + w * 0.15, w * 0.72), fill=255)                  # the guard
-        kd.rectangle((c - bw * 0.8, w * 0.72, c + bw * 0.8, w * 0.86), fill=255)                  # the grip
-        kd.ellipse((c - bw * 1.5, w * 0.85, c + bw * 1.5, w * 0.91), fill=255)                    # the pommel
+        sword(ImageDraw.Draw(k), c, w)
         m.paste(255, (0, 0), k.rotate(40, resample=Image.BICUBIC, center=(c, c)))
         k = Image.new("L", (w, w), 0)
         kd = ImageDraw.Draw(k)
@@ -158,6 +163,46 @@ def emblem(group, w):
             t = w * 0.07
             d.polygon([(c - w * 0.26, y + w * 0.12), (c, y - w * 0.06), (c + w * 0.26, y + w * 0.12),
                        (c + w * 0.26, y + w * 0.12 + t), (c, y - w * 0.06 + t), (c - w * 0.26, y + w * 0.12 + t)], fill=255)
+    elif group == "impossible":                 # a mountain's peak, its snow line drawn across
+        d.polygon([(w * 0.12, w * 0.80), (w * 0.42, w * 0.22), (w * 0.56, w * 0.46), (w * 0.66, w * 0.34),
+                   (w * 0.90, w * 0.80)], fill=255)
+        t = max(1, int(w * 0.025))
+        d.line([(w * 0.31, w * 0.44), (w * 0.37, w * 0.39), (w * 0.42, w * 0.45), (w * 0.47, w * 0.38),
+                (w * 0.53, w * 0.44)], fill=0, width=t, joint="curve")
+    elif group == "company":                    # the extra heroes: nine stars in a ring
+        for i in range(9):
+            a = 2 * math.pi * i / 9 - math.pi / 2
+            x, y, r = c + w * 0.27 * math.cos(a), c + w * 0.27 * math.sin(a), w * 0.06
+            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        d.ellipse((c - w * 0.09, c - w * 0.09, c + w * 0.09, c + w * 0.09), fill=255)
+    elif group == "coop":                       # two shields side by side
+        for s in (-1, 1):
+            x = c + s * w * 0.15
+            d.polygon([(x - w * 0.15, w * 0.24), (x + w * 0.15, w * 0.24), (x + w * 0.15, w * 0.50),
+                       (x, w * 0.78), (x - w * 0.15, w * 0.50)], fill=255)
+            d.line([(x, w * 0.30), (x, w * 0.66)], fill=0, width=max(1, int(w * 0.02)))
+        d.line([(c, w * 0.22), (c, w * 0.80)], fill=0, width=max(1, int(w * 0.025)))
+    elif group == "versus":                     # two swords crossed, points up
+        for angle in (35, -35):
+            k = Image.new("L", (w, w), 0)
+            sword(ImageDraw.Draw(k), c, w)
+            m.paste(255, (0, 0), k.rotate(angle, resample=Image.BICUBIC, center=(c, c)))
+    elif group == "troll":                      # a troll's club: a thick knotted log, a few nails in its head
+        k = Image.new("L", (w, w), 0)
+        kd = ImageDraw.Draw(k)
+        kd.polygon([(c - w * 0.05, w * 0.88), (c - w * 0.17, w * 0.30), (c + w * 0.17, w * 0.30),
+                    (c + w * 0.05, w * 0.88)], fill=255)
+        kd.ellipse((c - w * 0.19, w * 0.10, c + w * 0.19, w * 0.42), fill=255)
+        kd.ellipse((c - w * 0.07, w * 0.85, c + w * 0.07, w * 0.92), fill=255)
+        r = w * 0.025
+        for x, y in ((-0.08, 0.20), (0.07, 0.17), (0.0, 0.29), (-0.09, 0.36), (0.09, 0.34)):
+            kd.ellipse((c + w * x - r, w * y - r, c + w * x + r, w * y + r), fill=0)
+        m.paste(255, (0, 0), k.rotate(-30, resample=Image.BICUBIC, center=(c, c)))
+    elif group == "banner":                     # Free-for-all and Team Deathmatch: a banner on its pole
+        d.rectangle((w * 0.30, w * 0.14, w * 0.34, w * 0.88), fill=255)
+        d.ellipse((w * 0.285, w * 0.10, w * 0.355, w * 0.17), fill=255)
+        d.polygon([(w * 0.34, w * 0.20), (w * 0.74, w * 0.20), (w * 0.74, w * 0.56), (w * 0.54, w * 0.46),
+                   (w * 0.34, w * 0.56)], fill=255)
     else:                                       # platinum: an eight-pointed star
         pts = []
         for i in range(16):
@@ -170,7 +215,19 @@ def emblem(group, w):
 
 def group_of(i):
     """the trophy's group by its place in vita_trophies.TROPHIES (the order there is fixed)"""
-    return "platinum" if i == 0 else "levels" if i <= 14 else "heroes" if i <= 19 else "growth"
+    if i < 22:
+        return "platinum" if i == 0 else "levels" if i <= 14 else "heroes" if i <= 19 else "growth"
+    if i <= 24:
+        return "impossible"
+    if i <= 26:
+        return "company"
+    if i <= 28 or i >= 87:
+        return "coop"
+    if 48 <= i <= 55 or i == 86:
+        return "troll"
+    if 72 <= i <= 85:
+        return "banner"
+    return "versus"
 
 
 def medallion(grade, group="levels"):

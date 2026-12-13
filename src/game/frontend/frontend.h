@@ -73,6 +73,8 @@ typedef struct {
     /* playSfx 0xc3640 / forceSfx 0xc3680: returns a handle; pan -1 left .. 1 right */
     int (*sfx)(int id, float pan);
     int (*sfx_playing)(int handle);         /* 0xea390 */
+    /* (the port's) an extra hero's line on the character select: as he is shown (0) or chosen (1); a handle, 0 none */
+    int (*hero_line)(int extra, int chosen);
     void (*sfx_stop)(int handle);           /* 0xed6a0 */
     void (*music_pause)(void);              /* fadeToPause 0xc35e0 */
     void (*music_resume)(void);             /* fadeToResume 0xc3610 */
@@ -95,14 +97,14 @@ typedef struct {
     void (*play_fmv)(const char *name);     /* ClFMV::playModal (blocks until it ends) */
     void (*help)(int page);                 /* ClDialog::initHelp 0xc9240 (the hint line) */
     void (*leave_front_end)(void);          /* flush the display, reset memory, textures gone */
+    void (*coop_set)(int on);               /* (the port's) a game is begun or loaded from the Co-op screen (1) or from the main menu (0) */
+    void (*versus_start)(void);             /* (the port's) Start on the Versus set-up: the match's game data, fe_versus */
     void (*draw)(int screen, const void *state);   /* the picture for this frame */
     /* (the port's: the character viewer; NULL: the options do not offer it) how many there are; get one (-1: let the last one go):
        how many movements it has; one's length in seconds */
     int (*viewer_count)(void);
     int (*viewer_load)(int who);
     float (*viewer_length)(int move);
-    /* playing as him, in Aragorn's place (guest_gl.h): -1 he cannot, 0 not now, 1 yes; change: 1 turns it on or off */
-    int (*viewer_guest)(int who, int change);
     void (*language)(int i);                /* (the port's: the language chosen on the title) */
     int (*pad_of)(int game_button);         /* (the port's: the pad button (PAD_*) doing it now, -1 none) */
 } FeHooks;
@@ -145,17 +147,80 @@ void fe_dialog_yes_no(FeMenu *m, int32_t *title);
 /* ---- the screens ---- */
 
 /* ClGameModeMainMenu (Xbox 0x78dd0-0x7a2bb, PS2 0x160680-0x162590; object ClGame +0x3864) */
-enum { MM_MENU = 0, MM_PRESS_START = 1, MM_TEST = 2, MM_DIFFICULTY = 3 };
-enum { MM_NEW_GAME = 0, MM_LOAD_GAME = 1, MM_OPTIONS = 2, MM_CREDITS = 3 };
+enum { MM_MENU = 0, MM_PRESS_START = 1, MM_TEST = 2, MM_DIFFICULTY = 3, MM_VERSUS = 4, MM_COOP = 5 };   /* (4, 5: the port's Versus set-up and Co-op screen) */
+extern const int fe_mm_difficulty_x[4];     /* the difficulties' middles on the new game's row */
+enum { MM_NEW_GAME = 0, MM_LOAD_GAME = 1, MM_OPTIONS = 2, MM_CREDITS = 3, MM_VERSUS_ITEM = 4, MM_COOP_ITEM = 5 };   /* (4, 5: the port's) */
+/* the port's Versus set-up, on the main menu: its rows, and what was chosen (kept while the program runs) */
+enum { VS_ROW_START = 0, VS_ROW_MODE = 1, VS_ROW_HERO = 2, VS_ROW_HERO2 = 3, VS_ROW_HERO3 = 4, VS_ROW_HERO4 = 5, VS_ROW_ARENA = 6, VS_ROW_ROUNDS = 7, VS_ROW_P2 = 8, VS_ROW_P3 = 9, VS_ROW_P4 = 10, VS_ROWS = 11 };
+/* the hero 1-3, the arena's mission file, rounds to win (3, 5, 7), who plays player 2 (0 a second controller when there is one,
+   else the bot; 1 the bot; 2 a controller) */
+typedef struct {
+    int hero, arena, rounds, p2;
+    int who[4];             /* player 1: 0 - 3 the four heroes, from 4 the cast's of that number (its first four are the heroes again,
+                               for the others); player 2: 0 as player 1, 1 + n the cast's nth;
+                               players 3 and 4 (their rows only in the modes that have them): 0 as players 1 and 2, 1 + n the cast's nth */
+    int cast;               /* how many of the cast can be played (the platform's, guest_gl.h) */
+    int p3, p4;             /* who plays players 3 and 4, as p2 (their rows: with so many players; 2 with no controller of his: he stands) */
+    int mode;               /* (5: a Troll Battle of four, each for himself; 6: Find the Shield, two players)
+                               0 Deathmatch, 1 Troll Battle: cave troll against cave troll, in Balin's Tomb or on Amon Hen;
+                               2 Team Deathmatch (players 1 and 3 against 2 and 4), 3 / 4 Free-for-all of three / of four:
+                               players 3 and 4 are the bot's, drawn as players 1 and 2 */
+} FeVersus;
+#define FE_VS_MODES 7
+#define FE_VS_TROLL(m) ((m) == 1 || (m) == 5)
+#define FE_VS_HEROES(m) ((m) == 2 || (m) == 4 || (m) == 5 ? 4 : (m) == 3 ? 3 : 2)        /* how many play */
+#define FE_VS_BASE(w) ((w) < 4 ? (w) + 1 : 1)                  /* whose levels and moves player 1's choice plays with (the cast: Aragorn's) */
+#define FE_VS_P2_FREE(w) 1                                      /* the other players can be somebody else beside any first hero (guest_gl.c) */
+/* where the set-up's rows are (640 x 480): Start Match under the title, the others in a list (TooTawersRecomp's screen) */
+/* a row of the set-up is there (players 3 and 4: in Team Deathmatch and the Free-for-alls), and where: the rows that are, 30 apart */
+#define FE_VS_ROW_ON(r) ((r) == VS_ROW_HERO3 || (r) == VS_ROW_P3 ? FE_VS_HEROES(fe_versus.mode) >= 3 : (r) == VS_ROW_HERO4 || (r) == VS_ROW_P4 ? FE_VS_HEROES(fe_versus.mode) >= 4 : 1)
+#define FE_VS_ROW_Y(r) fe_vs_row_y(r)
+extern FeVersus fe_versus;
+static inline int fe_vs_row_y(int r)
+{
+    if (r == VS_ROW_START) return 74;
+    int n = 0;
+    for (int i = 1; i < r; i++) n += FE_VS_ROW_ON(i);
+    const int more = FE_VS_HEROES(fe_versus.mode);
+    return (more >= 4 ? 136 : more == 3 ? 140 : 150) + n * (more >= 4 ? 26 : more == 3 ? 28 : 30);
+}
+/* the port's Co-op screen, laid out as TooTawersRecomp's: New Game and Load Game, then the rows */
+enum { CO_ROW_NEW = 0, CO_ROW_LOAD = 1, CO_ROW_PLAYERS = 2, CO_ROW_DIFF = 3, CO_ROW_HERO2 = 4, CO_ROW_HERO3 = 5, CO_ROW_HERO4 = 6, CO_ROW_ICONS = 7, CO_ROW_ZOOM = 8, CO_ROW_P2 = 9,
+       CO_ROW_P3 = 10, CO_ROW_P4 = 11, CO_ROWS = 12 };
+typedef struct {
+    int players;            /* 2 to 4: players 3 and 4 are their controllers' when connected, else the bot's */
+    int difficulty;         /* 0 easy, 1 normal, 2 hard, 3 impossible */
+    int icons;              /* P1 / P2 over the heroes */
+    int zoom;               /* the camera draws back as they part: 0 off, 1 normal, 2 wide */
+    int p2;                 /* player 2 is: 0 automatic (a controller when there is one), 1 the bot, 2 a controller */
+    int who2;               /* player 2 looks like: 0 player 1's hero, 1 + n the cast's nth (where the hero's skeleton lets him: beside
+                               Aragorn, Isildur and the extra heroes; else as 0) */
+    int who3, who4;         /* players 3 and 4 the same (their rows: with so many players) */
+    int p3, p4;             /* players 3 and 4 are: as p2 (2 with no controller of his: he stands) */
+} FeCoop;
+extern FeCoop fe_coop;
+/* a row is there (players 3 and 4: with so many), and where: the rows that are, 27 apart (25 with all ten) */
+#define FE_CO_ROW_ON(r) ((r) == CO_ROW_HERO3 || (r) == CO_ROW_P3 ? fe_coop.players >= 3 : (r) == CO_ROW_HERO4 || (r) == CO_ROW_P4 ? fe_coop.players >= 4 : 1)
+static inline int fe_co_row_y(int r)
+{
+    if (r < 2) return 66 + r * 28;
+    int n = 0;
+    for (int i = 2; i < r; i++) n += FE_CO_ROW_ON(i);
+    return (fe_coop.players >= 4 ? 128 : fe_coop.players == 3 ? 132 : 136) + n * (fe_coop.players >= 4 ? 23 : fe_coop.players == 3 ? 25 : 27);
+}
+#define FE_CO_ROW_Y(r) fe_co_row_y(r)
+#define FE_MM_ROW 21        /* the main menu's rows this far apart (the Xbox's four: 28; the port's six) */
+extern const int fe_versus_arenas[], fe_versus_arena_count;
 typedef struct {
     int32_t next;           /* +0x04 */
     int32_t state;          /* +0x10 MM_ */
     int32_t item;           /* +0x14 MM_NEW_GAME ... */
-    int32_t difficulty;     /* +0x18 the difficulty's choice (0 easy ... 2 hard) */
+    int32_t difficulty;     /* +0x18 the difficulty's choice (0 easy ... 2 hard; 3 the port's Impossible) */
     uint8_t blocked;        /* +0x1f4 FE_BTN_D held */
     int32_t sfx;            /* +0x1f8 the New Game sound (the screen waits for it) */
     int32_t language;       /* (the port's: the one marked in the title's row) */
     uint8_t to_title;       /* (the port's: back from the list to it) */
+    int32_t vs_row;         /* (the port's: the Versus set-up's row) */
     float idle;             /* +0x1fc the attract timer (30 s without a press -> the film) */
     FeFader fade;           /* +0x204 */
     uint8_t pad_gone;       /* 0x4338b4: the controller was pulled */
@@ -445,7 +510,6 @@ typedef struct {
     float from_t, blend;    /* 1: the new one alone */
     int32_t row;            /* 1: one after the other; 0: the same one round and round */
     float turn, nearer, up;
-    int32_t guest;          /* viewer_guest's answer for him */
 } FeViewer;
 void fe_viewer_enter(FeViewer *v, int prev);
 int fe_viewer_tick(FeViewer *v, const FeInput *in);

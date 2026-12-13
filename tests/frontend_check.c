@@ -135,8 +135,12 @@ int main(int argc, char **argv)
     press(FE_BTN_UP);
     check(fe_game.main_menu.item == 0 && last_sound == 0xa95, "up from New Game: nothing, the \"can't\" sound");
     press(FE_BTN_DOWN); press(FE_BTN_DOWN); press(FE_BTN_DOWN); press(FE_BTN_DOWN);
-    check(fe_game.main_menu.item == MM_CREDITS, "down four times: Credits (the last)");
-    press(FE_BTN_UP); press(FE_BTN_UP); press(FE_BTN_UP);
+    check(fe_game.main_menu.item == MM_VERSUS_ITEM, "down four times: Versus (the port's row)");
+    press(FE_BTN_DOWN);
+    check(fe_game.main_menu.item == MM_COOP_ITEM, "down once more: Co-op (the port's row, the last)");
+    press(FE_BTN_DOWN);
+    check(fe_game.main_menu.item == MM_COOP_ITEM && last_sound == 0xa95, "down from Co-op: nothing, the \"can't\" sound");
+    press(FE_BTN_UP); press(FE_BTN_UP); press(FE_BTN_UP); press(FE_BTN_UP); press(FE_BTN_UP);
     for (int i = 0; i < 31 * 30 && fe_game.main_menu.state == MM_MENU; i++) { FeInput in = frame(0); fe_tick(&in); }
     check(fe_game.main_menu.state == MM_PRESS_START, "30 s without a press: the attract film, then \"press start\"");
     settle();
@@ -147,7 +151,10 @@ int main(int argc, char **argv)
     check(fe_game.main_menu.state == MM_MENU, "B on the difficulty: back to the menu");
     press(FE_BTN_A);
     press(FE_BTN_RIGHT); press(FE_BTN_RIGHT);
-    check(fe_game.main_menu.difficulty == 2, "right twice: Hard (no further)");
+    check(fe_game.main_menu.difficulty == 3, "right twice: Hard, then the port's Impossible");
+    press(FE_BTN_RIGHT);
+    check(fe_game.main_menu.difficulty == 3, "right again: no further");
+    press(FE_BTN_LEFT);         /* (Hard, as the checks below expect) */
     game_config.mission_complete[0][3] = 1;
     press(FE_BTN_A);
     check(fe_game.screen == FE_PLAY && other_entered[FE_PLAY] == 1, "Hard chosen: the first level starts");

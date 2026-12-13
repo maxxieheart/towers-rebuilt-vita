@@ -1,4 +1,8 @@
 /* Playing a level (see level.h). */
+#include <stdlib.h>
+#include "player/second.h"
+#include "player/versus.h"
+#include "player/coop.h"
 #include "fx/pfx.h"
 #include "level.h"
 #include "survival.h"
@@ -47,6 +51,8 @@ void load_marks_reset(void) { nmarks = 0; marks_t0 = plat_ticks_us(); }
 void load_mark(const char *what, ...)
 {
     if (nmarks < 48) { marks[nmarks].what = what; marks[nmarks].us = plat_ticks_us(); nmarks++; }
+    plat_crumb(what);
+    if (getenv("LOTR_LOAD_TRACE")) plat_log(PLAT_LOG_INFO, "load step done: %s", what);   /* (tests: where a load stops) */
 }
 void load_marks_log(void)
 {
@@ -142,12 +148,16 @@ static void cam_sync(void)
     for (int i = 0; i < n; i++) cam_combat.framed[i] = enc.followers[i];
 }
 
+/* (Versus' own camera, further down: its heading is the one the sticks go by) */
+static float shown_heading;
+static int shown_on;
+
 /* the words of the camera, ClBard and ClGameConfig that the turning / targeting code reads
  * directly on the Xbox (service.c FaceZ, target.c): the camera's heading (+0x60), whether a player
  * cinematic runs (ClBard::playerCanTrigger 0x175f0), the hero */
 static void state_sync(void)
 {
-    player_state.camera_heading = level_camera.heading + look.yaw;
+    player_state.camera_heading = shown_on ? shown_heading : level_camera.heading + look.yaw;
     player_state.bard_blocks = !bard_player_can_trigger();
     player_state.hero = gcfg_hero();
 }
@@ -157,7 +167,7 @@ static void level_bard_tick(float ms) { bard_tick(ms); state_sync(); }
 static void pc_set_mode(int m) { level_camera.hint = m; }
 static int pc_requested(void) { return level_camera.hint; }
 static int pc_mode(void) { return game_camera_module_type(&level_camera); }
-static float pc_heading(void) { return level_camera.heading + look.yaw; }
+static float pc_heading(void) { return shown_on ? shown_heading : level_camera.heading + look.yaw; }
 static void pc_stick(float x, float y) { cam_stick[0] = x; cam_stick[1] = y; }
 static int pc_flag(int off) { return off == 0x8d ? level_camera.dbg8d : off == 0x8e ? level_camera.dbg8e : 0; }
 static float pc_radius(void) { return level_camera.module ? level_camera.module->p.target_lead : 0.0f; }
@@ -393,6 +403,7 @@ int level_start(const Bundle *b)
     actor_breathing = 0;
     music_bank_ready(0);            /* 0xc3880: the streams wait for their bank */
     bard_initialize(world_bard_mode);
+    second_level_reset();
     player_initialize();
     memset(&level_camera, 0, sizeof level_camera);
     game_camera_construct(&level_camera);
@@ -505,9 +516,87 @@ static float look_place(const float c[3], float ax, float ay, float pitch, float
 
 /* The stick turns the view round the hero's shoulders: sideways without end, up and down a little; walls between pull it in.
  * Let go, it stays while he stands, and glides back to the game's own view as he runs on. Not in cinematics or when he is dead */
+/* Versus: a camera of its own, level with the fight - it looks at the point between the two heroes from their side (the nearer
+   side of the two, turning there gently), farther off the farther they part; walls between pull it in. The game's camera
+   takes its heading, which the sticks go by. */
+static struct { int on; float a, eye[3], at[3]; } vcam;
+static void versus_camera(float dt)
+{
+    const Obj *p = second_first(), *q = second_hero;
+    if (second_count > 1) {                                     /* more than two: the two farthest apart of those who stand */
+        const Obj *h[1 + SECOND_MAX] = { p };
+        int n = 1;
+        for (int i = 0; i < second_count; i++) h[n++] = second_heroes[i];
+        float far = -1.0f;
+        for (int pass = 0; pass < 2 && far < 0.0f; pass++)       /* (nobody two standing: all of them) */
+            for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
+                if (!pass && (h[i]->health < 1 || h[j]->health < 1)) continue;
+                float dx = h[i]->pos.x - h[j]->pos.x, dy = h[i]->pos.y - h[j]->pos.y, d = dx * dx + dy * dy;
+                if (d > far) { far = d; p = h[i]; q = h[j]; }
+            }
+    }
+    float mid[3] = { (p->pos.x + q->pos.x) * 0.5f, (p->pos.y + q->pos.y) * 0.5f, (p->pos.z + q->pos.z) * 0.5f + 4.0f };
+    float lx = q->pos.x - p->pos.x, ly = q->pos.y - p->pos.y, sep = sqrtf(lx * lx + ly * ly);
+    if (!vcam.on) vcam.a = atan2f(level_camera.pos[1] - level_camera.target[1], level_camera.pos[0] - level_camera.target[0]);
+    const int many = second_count > 1;      /* three or four: they stand all round, and the wall test does not know every wall (Balin's Tomb's east one):
+                                               the side the game's camera began on is kept; not as far off; drawn in nearer at a wall */
+    if (sep > 3.0f && !many) {
+        float want = atan2f(lx, -ly), d = want - vcam.a;        /* (square to the line between them) */
+        while (d > 3.14159265f) d -= 6.2831853f;
+        while (d < -3.14159265f) d += 6.2831853f;
+        if (d > 1.5707963f) d -= 3.14159265f;                   /* (the other side is nearer) */
+        if (d < -1.5707963f) d += 3.14159265f;
+        float step = 1.1f * dt;
+        vcam.a += d > step ? step : d < -step ? -step : d;
+    }
+    const int big = versus_health_each > 0;                     /* (a Troll Battle: farther off, and not drawn in as near) */
+    float dist = (big ? 19.0f : 12.0f) + sep * 0.8f;
+    if (dist > (many ? 30.0f : 48.0f)) dist = many ? 30.0f : 48.0f;
+    float eye[3] = { mid[0] + cosf(vcam.a) * dist, mid[1] + sinf(vcam.a) * dist, mid[2] + 2.0f + dist * 0.25f };
+    float t = level_look_reach ? level_look_reach(mid, eye) : 1.0f;
+    if (t < 0.15f && level_look_reach) {                        /* the middle itself is in something (Balin's tomb between them): from a hero's head */
+        const float head[3] = { p->pos.x, p->pos.y, p->pos.z + 5.0f };
+        t = level_look_reach(head, eye);
+        if (t < 0.15f) t = 1.0f;
+    }
+    if (t < 1.0f) {                                             /* a wall between: first from higher up, then nearer */
+        float high[3] = { mid[0] + cosf(vcam.a) * dist * 0.7f, mid[1] + sinf(vcam.a) * dist * 0.7f, mid[2] + dist * 0.75f };
+        float th = level_look_reach(mid, high);
+        if (th > t + 0.1f) { memcpy(eye, high, sizeof eye); t = th; }
+        if (t < (many ? 0.25f : 0.45f)) t = many ? 0.25f : 0.45f;
+        if (t < 1.0f) for (int i = 0; i < 3; i++) eye[i] = mid[i] + (eye[i] - mid[i]) * t;
+    }
+    { static int n; if (getenv("LOTR_VCAM_LOG") && ++n % 150 == 0) plat_log(PLAT_LOG_INFO, "VCAM sep %.1f dist %.1f reach %.2f a %.2f mid %.1f %.1f %.1f eye %.1f %.1f %.1f p %.1f %.1f %.1f q %.1f %.1f %.1f", (double)sep, (double)dist, (double)t, (double)vcam.a, (double)mid[0], (double)mid[1], (double)mid[2], (double)eye[0], (double)eye[1], (double)eye[2], (double)p->pos.x, (double)p->pos.y, (double)p->pos.z, (double)q->pos.x, (double)q->pos.y, (double)q->pos.z); }
+    float k = vcam.on ? 1.0f - expf(-5.0f * dt) : 1.0f;
+    for (int i = 0; i < 3; i++) {
+        vcam.eye[i] += (eye[i] - vcam.eye[i]) * k;
+        vcam.at[i] += (mid[i] - vcam.at[i]) * k;
+        level_shown.pos[i] = vcam.eye[i];
+        level_shown.target[i] = vcam.at[i];
+    }
+    vcam.on = 1;
+    level_shown.heading = shown_heading = (float)cam_heading_x87(-(vcam.at[0] - vcam.eye[0]), vcam.at[1] - vcam.eye[1]);
+    shown_on = 1;
+}
+
 static void look_round(float dt)
 {
     level_shown = level_camera;
+    if (versus_on && second_hero && second_first() && second_first() != second_hero) { versus_camera(dt); return; }
+    vcam.on = shown_on = 0;
+    if (coop_on && second_hero && world.player && coop_zoom > 0 && !world.player->script_controlled && bard_player_can_trigger()) {
+        /* co-op: the one camera draws back as the heroes part (as TooTawersRecomp's Camera Zoom: to 1.3, or 1.5 Wide) */
+        static float z = 1.0f;
+        float sep = 0.0f;                               /* (with more than two: the one farthest from the first) */
+        for (int k = 0; k < second_count; k++) {
+            const float dx = second_heroes[k]->pos.x - world.player->pos.x, dy = second_heroes[k]->pos.y - world.player->pos.y, d = sqrtf(dx * dx + dy * dy);
+            if (d > sep) sep = d;
+        }
+        float most = coop_zoom > 1 ? 1.5f : 1.3f, want = 1.0f + (most - 1.0f) * (sep < 6.0f ? 0.0f : sep > 30.0f ? 1.0f : (sep - 6.0f) / 24.0f);
+        z += (want - z) * (1.0f - expf(-2.5f * dt));
+        for (int i = 0; i < 3; i++) level_shown.pos[i] = level_shown.target[i] + (level_shown.pos[i] - level_shown.target[i]) * z;
+
+    }
     const Obj *h = world.player;
     if (!level_free_look || !h || h->script_controlled || level_play.dead || !bard_player_can_trigger()) { look.yaw = look.pitch = look.lift = 0.0f; look.reach = 1.0f; return; }
     float x = pad_now.axis[2], y = pad_now.axis[3];
@@ -623,6 +712,8 @@ int level_frame(const LevelPad *pad, float delta_ms)
             memcpy(level_shown.target, level_view_from + 3, 12);
             level_shown.fov = level_view_from[6];
             level_shown.sector = camera_floor_sector_at(level_shown.pos);
+        } else if (vcam.on) {                           /* (Versus' own camera: what is seen from where the game's camera is, at the first hero) */
+            level_shown.sector = level_camera.sector;
         } else if (memcmp(level_shown.pos, level_camera.pos, 12) != 0 && level_camera.sector >= 0) {
             /* (the port's look round: the sector across a portal between the camera and the view, as the camera's own) */
             float d[4] = { level_shown.pos[0] - level_camera.pos[0], level_shown.pos[1] - level_camera.pos[1], level_shown.pos[2] - level_camera.pos[2], 0.0f };
@@ -635,6 +726,13 @@ int level_frame(const LevelPad *pad, float delta_ms)
         const Obj *h = world.player;
         float at[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
         if (h) { at[0] = h->pos.x; at[1] = h->pos.y; at[2] = h->pos.z; }
+        sound_ears_n = 0;                           /* (port: the other heroes hear too) */
+        for (int k = 0; k < second_count && sound_ears_n < 3; k++) {
+            const Obj *o = second_heroes[k];
+            if (!o) continue;
+            float *e = sound_ears[sound_ears_n++];
+            e[0] = o->pos.x; e[1] = o->pos.y; e[2] = o->pos.z; e[3] = 1.0f;
+        }
         sound_game_tick(dt, h ? at : NULL, level_shown.target, level_shown.pos);
     }
     hud_tick(dt);                   /* ClHud::tick 0xcfc50: every frame, paused or not */

@@ -29,7 +29,12 @@ static int state;
 static float vbuf[MAXC * MAXC * 6 * 6];
 static float prev_vp[16];          /* the last frame's view (haze_gl_seen) */
 static int have_prev;
-static int have_prev;
+#ifdef __vita__
+#define VITA_WAY 1
+#else
+static int VITA_WAY = -1;          /* (tests: LOTR_HAZE_VITA=1, the Vita's way on the PC) */
+static unsigned pc_shown;           /* (...: the picture of the frame before, copied in haze_gl_seen) */
+#endif
 
 static const char *VS =
     "attribute vec3 a_pos;\n"
@@ -48,18 +53,14 @@ static const char *VS =
    where each point was in that picture (the last frame's view): taken where it is now, a turning camera brought in what
    stood there before (a rock's edge in steps). And it fades out to the grid's edge: the last picture holds the haze of the
    one before, and a solid edge showed as a smeared rectangle. */
-#ifdef __vita__
-#define HAZE_ALPHA "0.6"
-#else
-#define HAZE_ALPHA "1.0"
-#endif
 static const char *FS =
     "uniform sampler2D u_tex;\n"
+    "uniform float u_k;\n"
     "varying vec2 v_uv;\n"
     "varying float v_a;\n"
     "void main()\n"
     "{\n"
-    "  gl_FragColor = vec4(texture2D(u_tex, v_uv).rgb, v_a * " HAZE_ALPHA ");\n"
+    "  gl_FragColor = vec4(texture2D(u_tex, v_uv).rgb, v_a * u_k);\n"
     "}\n";
 
 static void project(const float m[16], const float p[3], float o[4])
@@ -138,13 +139,23 @@ int haze_gl_draw(const float vp[16], int fbw, int fbh)
         state = prog ? 1 : -1;
     }
     if (state < 0) { count = 0; return 0; }
+#ifndef __vita__
+    if (VITA_WAY < 0) VITA_WAY = getenv("LOTR_HAZE_VITA") != NULL;
+#endif
+    float su, sv, ou, ov;
+    if (VITA_WAY) {
 #ifdef __vita__
     unsigned shown = blur_gl_shown(fbw, fbh);
+    su = 1.0f; sv = -1.0f; ou = 0.0f; ov = -1.0f;       /* (its top row first) */
+#else
+    unsigned shown = pc_shown;
+    su = 1.0f; sv = 1.0f; ou = 0.0f; ov = 0.0f;
+#endif
     if (!shown) { count = 0; return 0; }
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, shown);
-    const float su = 1.0f, sv = -1.0f, ou = 0.0f, ov = -1.0f;       /* (its top row first) */
-#else
+    } else {
+#ifndef __vita__
     /* copy the boxes (2 pixels bigger, inside the screen): here their union in one copy */
     int x0 = fbw, y0 = fbh, x1 = 0, y1 = 0;
     for (int i = 0; i < count; i++) {
@@ -185,20 +196,23 @@ int haze_gl_draw(const float vp[16], int fbw, int fbh)
     if (x1 > x0 && y1 > y0)   /* into the texture's corner (0, 0) */
         glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, x0, fbh - y1, x1 - x0, y1 - y0);
     /* a screen point (pixels from the top left) -> the copy's texture coordinates */
-    float su = (float)fbw / copy_w, sv = (float)fbh / copy_h, ou = (float)x0 / copy_w, ov = (float)(fbh - y1) / copy_h;
+    su = (float)fbw / copy_w; sv = (float)fbh / copy_h; ou = (float)x0 / copy_w; ov = (float)(fbh - y1) / copy_h;
 #endif
+    }
     /* the grids: drawn with the copy, depth tested, not written, not blended */
     glUseProgram(prog);
     glUniform1i(glGetUniformLocation(prog, "u_tex"), 0);
+    /* (the Vita's: the picture shown holds the last frame's haze too - at 0.6 whatever moved trailed see-through copies of
+       itself for several frames; at 0.35 they are gone in one or two) */
+    glUniform1f(glGetUniformLocation(prog, "u_k"), VITA_WAY ? 0.35f : 1.0f);
     glEnable(GL_DEPTH_TEST);
     glDepthFunc(GL_LEQUAL);
     glDepthMask(GL_FALSE);
-#ifdef __vita__
+    if (VITA_WAY) {
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-#else
+    } else
     glDisable(GL_BLEND);
-#endif
     glDisable(GL_CULL_FACE);
     int drawn = 0;
     for (int i = 0; i < count; i++) {
@@ -220,14 +234,17 @@ int haze_gl_draw(const float vp[16], int fbw, int fbh)
                 if (!(a[3] > 0) || !(b[3] > 0)) { ok = 0; break; }
                 P[r][c][0] = b[0] / b[3]; P[r][c][1] = b[1] / b[3]; P[r][c][2] = b[2] / b[3];
                 int inner = r > 0 && r < H->rows && c > 0 && c < H->cols;
-#ifdef __vita__
+                if (VITA_WAY) {
+                float now_x = a[0] / a[3], now_y = a[1] / a[3];
                 if (have_prev) project(prev_vp, p, a);                /* where it was in the picture shown */
                 if (!(a[3] > 0)) { ok = 0; break; }
-                P[r][c][5] = inner ? 1.0f : 0.0f;
-#else
+                /* faded where the view has moved since that picture: what stood there then shows as a stale copy (a smeared box
+                   over 16ROHAN2's burning roof as the camera swung round); still, it is whole */
+                float mx = (a[0] / a[3] - now_x) * 0.5f * (float)fbw, my = (a[1] / a[3] - now_y) * 0.5f * (float)fbh;
+                float moved = sqrtf(mx * mx + my * my), keep = 1.0f - moved / 12.0f;
+                P[r][c][5] = inner && keep > 0.0f ? keep : 0.0f;
+                } else
                 P[r][c][5] = 1.0f;
-                (void)inner;
-#endif
                 P[r][c][3] = (a[0] / a[3] * 0.5f + 0.5f) * su - ou;   /* where the unmoved point is */
                 P[r][c][4] = (a[1] / a[3] * 0.5f + 0.5f) * sv - ov;
             }
@@ -262,6 +279,24 @@ int haze_gl_draw(const float vp[16], int fbw, int fbh)
 
 void haze_gl_seen(const float vp[16])
 {
+#ifndef __vita__
+    if (VITA_WAY > 0) {
+        GLint v[4];
+        glGetIntegerv(GL_VIEWPORT, v);
+        if (!pc_shown) {
+            glGenTextures(1, &pc_shown);
+            glBindTexture(GL_TEXTURE_2D, pc_shown);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, v[2], v[3], 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        glBindTexture(GL_TEXTURE_2D, pc_shown);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, v[2], v[3]);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+#endif
     memcpy(prev_vp, vp, sizeof prev_vp);
     have_prev = 1;
 }
@@ -271,6 +306,10 @@ void haze_gl_free(void)
     if (vbo) glDeleteBuffers(1, &vbo);
     if (prog) glDeleteProgram(prog);
     if (copy_tex) glDeleteTextures(1, &copy_tex);
+#ifndef __vita__
+    if (pc_shown) glDeleteTextures(1, &pc_shown);
+    pc_shown = 0;
+#endif
     vbo = prog = copy_tex = 0;
     copy_w = copy_h = 0;
     state = 0;

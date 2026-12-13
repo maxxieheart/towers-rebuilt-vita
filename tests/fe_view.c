@@ -34,19 +34,16 @@
 #include "world/progression.h"
 #include "world/gamedata.h"
 #include "game_tables.h"
+#include "world/heroes.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static int fe_who;
+static int extra = -1;
+static int say = -1;
 static const char *all;      /* --all <folder> */
-static int viewer_guest(int who, int change)
-{
-    const char *n = viewer_gl_name(who);
-    static int on;
-    return guest_can(n) ? (on ^= change) : -1;
-}
 static void new_language(int i) { lang_choose(i); fe_gl_language(); }
 static int viewer_get(int who) { if (who < 0) viewer_gl_free(); return who < 0 ? 0 : viewer_gl_load(who); }
 
@@ -129,6 +126,10 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--unlocked") && i + 1 < argc)   /* a first-time unlock flag (the map's effects) */
             gcfg_set_first_time_unlocked(atoi(argv[++i]), 1);
         else if (!strcmp(argv[i], "--place") && i + 1 < argc) place = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--heroes")) {      /* the fourth hero and the extra heroes on offer */
+            gcfg_max_curr_game_data(); heroes_forced = 1; ls_orthanc_cheat = 1; }
+        else if (!strcmp(argv[i], "--extra") && i + 1 < argc) extra = atoi(argv[++i]);   /* hero 4 as that extra hero */
+        else if (!strcmp(argv[i], "--say") && i + 1 < argc) say = atoi(argv[++i]);   /* that string and the eight after it, to the log */
         else if (!strcmp(argv[i], "--orthanc")) { ls_orthanc_cheat = 1; gcfg_set_mission_complete(0xc, 1, 1); }
         else if (!strcmp(argv[i], "--lang") && i + 1 < argc) lang = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--title")) title = 1;
@@ -172,7 +173,7 @@ int main(int argc, char **argv)
     printf("startup: %d fonts and textures, strings %s\n", got, hud_strings_find(st, stn) == 0 ? "found" : "missing");
     snprintf(path, sizeof path, "%s/UI/mainmenu.BFF", argv[1]);
     uint8_t *mm = load(path, &n);
-    if (!mm || fe_gl_load(mm, n) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }
+    if (!mm || fe_gl_load(mm, n, 1) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }
     free(mm);
     printf("mainmenu: front-end textures loaded, GL error 0x%x\n", (unsigned)glGetError());
 
@@ -186,9 +187,17 @@ int main(int argc, char **argv)
     fe_hooks.viewer_count = viewer_gl_count;
     fe_hooks.viewer_load = viewer_get;
     fe_hooks.viewer_length = viewer_gl_length;
-    fe_hooks.viewer_guest = viewer_guest;
     fe_game.viewer.who = fe_who;
+    if (extra >= 0) { gcfg_max_curr_game_data(); heroes_forced = 1; gcfg_set_hero(4); heroes_switch(extra); gcfg_set_hero(4); }
     fe_start(screen);
+    for (int i = 0; say >= 0 && i < 9; i++) {
+        const uint16_t *w = hud_string((uint32_t)(say + i));
+        char t[200];
+        int k = 0;
+        for (; w && w[k] && k < 199; k++) t[k] = w[k] < 127 ? (char)w[k] : '?';
+        t[k] = 0;
+        plat_log(PLAT_LOG_INFO, "string %d: %s", say + i, w ? t : "(none)");
+    }
     if (screen == FE_VIEWER) { fe_game.viewer.who = fe_who; fe_viewer_enter(&fe_game.viewer, 0); }
     if (from && screen == FE_MAIN_MENU) fe_mainmenu_enter(&fe_game.main_menu, from);
     if (place >= 0 && screen == FE_LEVEL_SELECT) fe_game.level_select.item = place;

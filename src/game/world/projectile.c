@@ -9,6 +9,7 @@
  * one less; the flat direction keeps the aim's w difference (only x and y are normalised).
  */
 #include "projectile.h"
+#include "../player/versus.h"
 #include "collision.h"
 #include "../fx/pfx.h"
 #include "blast.h"
@@ -22,6 +23,7 @@
 #include "../anim/animstate.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include "inputs.h"
 
@@ -847,8 +849,11 @@ static void proj_hit_object(ProjectileObj *p, CollArg *a, float dt, Obj *o, floa
         }
         goto struck;
     }
-    if (attacker && attacker != o && is_side(o) && is_side(attacker)) { p->done = 1; return; }  /* friendly fire */
+    if (attacker && attacker != o && is_side(o) && is_side(attacker) &&
+        !(versus_hero(o) && versus_hero(attacker) && !versus_mates(attacker, o))) { p->done = 1; return; }  /* friendly fire (port: not
+                                                                             between a Versus match's opponents) */
     if (o == world.player && !proj_player_hittable) { p->done = 1; return; }
+    if (versus_on && attacker) versus_shot_landed(attacker, o);      /* (port: whose shot it was, for the match's count) */
     if (p->type == 0x18) {
         p->done = 1;
         if (proj_hooks.destroy_particle) proj_hooks.destroy_particle(p->particle, 1);

@@ -138,10 +138,16 @@ void sound_init(void);             /* ClSound's start-up values, all voices free
 /* the level's .tbl (0xdeadbeef, n, n x {id, wave}); waves = how many the bank holds. The
  * table is used in place (keep it loaded). Returns 0 if it is not a .tbl. */
 int sound_bank_set(const uint8_t *tbl, uint32_t len, int waves);
+/* (the port's) asked as a sound starts: another wave for it (a number of the platform's, >= 0) and / or another pitch; -1 = the
+ * bank's own wave. NULL: nothing is changed. */
+extern int (*sound_swap)(int id, float *pitch);
 int sound_bank_find(int id);       /* 0xeaa30: the wave of a sound id, -1 none */
 
 /* ClSound::setListener 0xea620: the camera's place and facing, and the player's place */
 void sound_set_listener(const float pos[4], const float dir[4], const float player[4]);
+/* (port) the other heroes' places (x y z 1), set by the level each frame: a sound is as loud as the nearest hero hears it */
+extern float sound_ears[3][4];
+extern int sound_ears_n;
 
 /* ClSound::playSfx 0xed2f0 itself (ClGameSound's game-off check left out: ClSoundPathObj calls it) */
 uint32_t sound_play_3d(int id, float volume, float pitch, const float pos[4], float dropoff,

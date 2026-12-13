@@ -53,6 +53,9 @@ void gcfg_set_mission_file(int n);                      /* 0xd1c00 */
 void gcfg_construct(void);                              /* 0xd29d0, when the program starts: the skill meters (a loaded game has none) */
 void gcfg_init_curr_game_data(void);                    /* 0xd1c10: a new game */
 void gcfg_max_curr_game_data(void);                     /* 0xd1f30: everything unlocked */
+/* (the port's, for Versus) the game in progress put aside while a match has its own data, and back as it was */
+void gcfg_keep(void);
+void gcfg_put_back(void);
 void gcfg_load_slot(int slot);                          /* setCurrGameData 0xd2000 */
 void gcfg_save_slot(int slot);                          /* setSaveGameData 0xd2130 */
 void gcfg_set_save_game_time(int slot, uint32_t t0, uint32_t t1);   /* 0xd2250 */
@@ -60,6 +63,13 @@ uint8_t gcfg_controller_config(void);                   /* 0xd2350 */
 void gcfg_set_controller_config(uint8_t c);             /* 0xd2360 */
 uint8_t gcfg_difficulty(void);                          /* 0xd2390 */
 void gcfg_set_difficulty(uint8_t d);                    /* 0xd2380: 0-2, others ignored */
+/* the port's fourth difficulty, Impossible: Expert with "any enemy's second blow fells the hero" */
+int gcfg_impossible(void);                              /* on, and the game on Expert */
+int gcfg_impossible_kept(void);                         /* the setting alone (kept with the options) */
+void gcfg_set_impossible(int on);
+int gcfg_difficulty_choice(void);                       /* the menus': 0-2 the game's, 3 Impossible */
+void gcfg_set_difficulty_choice(int d);
+int gcfg_impossible_blow(int h, int most, int dmg);     /* what a blow takes on Impossible */
 float gcfg_good_guy_mult(void);                         /* 0xd23a0 */
 float gcfg_bad_guy_mult(void);                          /* 0xd23b0 */
 void gcfg_set_max_unlocked_mission(uint8_t n, int hero);   /* 0xd23c0: missions 0..n-1 open */

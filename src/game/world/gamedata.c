@@ -17,6 +17,7 @@
  * tweak registration of the multipliers (0xe4dc0, flag 0x1bb384).
  */
 #include "gamedata.h"
+#include "heroes.h"
 #include "platform.h"
 
 #include <stddef.h>
@@ -160,6 +161,7 @@ void gcfg_construct(void)                                                    /* 
 void gcfg_init_curr_game_data(void)                                          /* 0xd1c10 */
 {
     GameConfig *g = &game_config;
+    heroes_reset();
     memset(g, 0, CURR_GAME_DATA_SIZE);
     g->controller_config = 1;
     g->difficulty = 1;
@@ -183,9 +185,16 @@ void gcfg_init_curr_game_data(void)                                          /* 
     }
 }
 
+static GameConfig kept_config;
+static int32_t kept_mission;
+static int kept;
+void gcfg_keep(void) { if (!kept) { kept_config = game_config; kept_mission = gcfg_mission_file; kept = 1; } }
+void gcfg_put_back(void) { if (kept) { game_config = kept_config; gcfg_mission_file = kept_mission; kept = 0; } }
+
 void gcfg_max_curr_game_data(void)                                           /* 0xd1f30 */
 {
     GameConfig *g = &game_config;
+    heroes_reset();
     memset(g, 0, CURR_GAME_DATA_SIZE);
     g->fmv_played[0] = g->fmv_played[1] = 0xFFFFFFFFu;
     g->controller_config = 1;
@@ -210,6 +219,7 @@ void gcfg_max_curr_game_data(void)                                           /* 
 void gcfg_load_slot(int slot)                                                /* 0xd2000 */
 {
     GameConfig *g = &game_config;
+    heroes_reset();                 /* (hero 4: Isildur's of this saved game) */
     g->hero = 1;
     g->fmv_played[0] = (uint32_t)sg_rd32(slot, 0);
     g->fmv_played[1] = (uint32_t)sg_rd32(slot, 4);
@@ -235,6 +245,7 @@ void gcfg_load_slot(int slot)                                                /* 
 void gcfg_save_slot(int slot)                                                /* 0xd2130 */
 {
     GameConfig *g = &game_config;
+    const int extra = heroes_save_begin();      /* (hero 4: Isildur's go into the saved game, an extra hero's into HEROES.SAV) */
     sg_wr32(slot, 0, (int32_t)g->fmv_played[0]);
     sg_wr32(slot, 4, (int32_t)g->fmv_played[1]);
     savegame_set_valid(1, slot);
@@ -253,6 +264,7 @@ void gcfg_save_slot(int slot)                                                /* 
         sg_wr32(slot, SG_PROJECTILES + 4 * h, g->num_projectiles[h - 1]);
         sg_wr32(slot, SG_MAX_EXP + 4 * h, s->max_experience);
     }
+    heroes_save_end(extra);
 }
 
 void gcfg_set_save_game_time(int slot, uint32_t t0, uint32_t t1)             /* 0xd2250 */
@@ -265,6 +277,33 @@ uint8_t gcfg_controller_config(void) { return (uint8_t)game_config.controller_co
 void gcfg_set_controller_config(uint8_t c) { game_config.controller_config = c; }        /* 0xd2360 */
 uint8_t gcfg_difficulty(void) { return game_config.difficulty; }                         /* 0xd2390 */
 void gcfg_set_difficulty(uint8_t d) { if (d < 3) game_config.difficulty = d; }           /* 0xd2380 */
+
+/* Impossible (the port's own, after TooTawersRecomp's): the game's Expert with a rule on top (actor_apply_damage). The saved
+   game has room for the game's three only, so it is a setting kept beside the saves: on, every game played on Expert is on it */
+static uint8_t impossible_kept;
+int gcfg_impossible(void) { return impossible_kept && game_config.difficulty == 2; }
+int gcfg_impossible_kept(void) { return impossible_kept; }
+void gcfg_set_impossible(int on) { impossible_kept = on != 0; }
+int gcfg_difficulty_choice(void) { return gcfg_impossible() ? 3 : game_config.difficulty; }
+void gcfg_set_difficulty_choice(int d)
+{
+    if (d < 0 || d > 3) return;
+    game_config.difficulty = (uint8_t)(d > 2 ? 2 : d);
+    impossible_kept = d == 3;
+}
+/* a blow of dmg on a hero with health h of most: what it takes from him. From more than half: down to half at least, never
+   his death; from half or less: all of it. So any enemy's second blow fells him */
+int gcfg_impossible_blow(int h, int most, int dmg)
+{
+    if (dmg <= 0 || h <= 0 || most <= 0) return dmg;
+    if (h > most / 2 + 1) {
+        int left = h - dmg;
+        if (left >= most / 2) left = most / 2;
+        if (left < 1) left = 1;
+        return h - left;
+    }
+    return h;
+}
 
 /* the "DIFFICULTY/Good Guy Easy / Normal / Hard" and "Bad Guy ..." values (Xbox 0x1bb2b8) */
 static const float difficulty_mult[6] = { 0.7f, 1.0f, 1.3f, 1.3f, 1.0f, 0.7f };

@@ -5,12 +5,14 @@
 #include "platform.h"
 
 #include <psp2/kernel/sysmem.h>
+#include <psp2/kernel/processmgr.h>
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
 #include <malloc.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <vitaGL.h>
 #include <vitashark.h>
 
@@ -27,6 +29,8 @@ SceGxmProgram *__wrap_shark_compile_shader_extended(const char *src, uint32_t *s
     return __real_shark_compile_shader_extended(src, size, type, opt, math, precision, ints);
 }
 
+int             plat_keep_awake = 1;    /* tell the system each frame that the game is in use (main.c: off in the menus) */
+int             plat_msaa = 4;      /* samples a pixel when the video starts (4: smoothed edges; game.txt LOTR_MSAA=0: plain) */
 static int      g_ready;
 static uint32_t g_prev_buttons;
 
@@ -39,9 +43,13 @@ int plat_video_init(const char *title, int w, int h)
        so the result is logged, not treated as failure. */
     /* the physically contiguous memory (26 MB) is left alone: vitaGL never used it, and the films' decoder needs it
        (movie_vita.c). The last size is the system dialogs' (as vglInitExtended). */
+    /* smoothed edges: the screen's own samples (the last argument; the graphics chip keeps them in its tile memory and stores the
+       mixed picture: no more colour memory, 4 or 2 times the depth's). game.txt: LOTR_MSAA=4 / 2 / 0 */
+    const char *ms = getenv("LOTR_MSAA");
+    int samples = ms ? atoi(ms) : plat_msaa;
     GLboolean full = vglInitWithCustomThreshold(0x800000, SCREEN_W, SCREEN_H, 0x1000000, 0, 0x10000000, 0x8C6000,
-                                                SCE_GXM_MULTISAMPLE_NONE);
-    plat_log(PLAT_LOG_INFO, "vitaGL started%s", full ? "" : " (with smaller memory pools)");
+                                                samples >= 4 ? SCE_GXM_MULTISAMPLE_4X : samples >= 2 ? SCE_GXM_MULTISAMPLE_2X : SCE_GXM_MULTISAMPLE_NONE);
+    plat_log(PLAT_LOG_INFO, "vitaGL started%s, %d samples a pixel", full ? "" : " (with smaller memory pools)", samples >= 4 ? 4 : samples >= 2 ? 2 : 1);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG_WIDE);   /* the sticks too (plat_poll_pad) */
     sceTouchSetSamplingState(SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
     g_ready = 1;
@@ -74,7 +82,17 @@ void plat_poll_input(PlatInput *in)
 
 void plat_video_interval(int n) { eglSwapInterval(0, n); }
 extern volatile int vita_common_dialog_on;    /* (trophy_vita.c) */
-void plat_video_present(void) { vglSwapBuffers(vita_common_dialog_on ? GL_TRUE : GL_FALSE); }   /* (GL_TRUE: the system draws its dialog) */
+void plat_video_present(void)
+{
+    extern void plat_vita_events(void);
+    plat_vita_events();
+    /* the system's idle timer counts the buttons only: without this a film, or a level nobody touches, ends in the system
+       dimming the screen and suspending the game (the "freeze" of the tests' own play: the picture stays, the game's clock stops) */
+    if (plat_keep_awake) sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DEFAULT);
+    plat_crumb(vita_common_dialog_on ? "the swap (a system dialog up)" : "the swap");
+    vglSwapBuffers(vita_common_dialog_on ? GL_TRUE : GL_FALSE);    /* (GL_TRUE: the system draws its dialog) */
+    plat_crumb("the swap done");
+}
 
 void plat_video_memory_line(char *buf, size_t n)
 {
@@ -138,4 +156,44 @@ void plat_poll_pad(PlatPad *p)
     p->held = h;
     p->axis[0] = lx; p->axis[1] = ly; p->axis[2] = rx; p->axis[3] = ry;
     p->connected = 1;
+}
+
+int plat_pad2_port;
+
+int plat_poll_pad2(PlatPad *p) { return plat_poll_pad_nth(2, p); }
+
+int plat_poll_pad_nth(int n, PlatPad *p)
+{
+    memset(p, 0, sizeof *p);
+    int port = n == 2 ? plat_pad2_port : 0;
+    if (port < 1 || port > 4) {
+        SceCtrlPortInfo info;
+        memset(&info, 0, sizeof info);
+        if (sceCtrlGetControllerPortInfo(&info) < 0) return 0;
+        int seen = 0;
+        port = 0;
+        for (int i = 1; i <= 4 && !port; i++)
+            if (info.port[i] != SCE_CTRL_TYPE_UNPAIRED && ++seen == n) port = i;
+        if (!port) return 0;
+    }
+    SceCtrlData pad;
+    memset(&pad, 0, sizeof pad);
+    if (sceCtrlPeekBufferPositiveExt2(port, &pad, 1) < 0) return 0;
+    static const struct { uint32_t sce; int bit; } B[] = {
+        { SCE_CTRL_CROSS, PAD_A }, { SCE_CTRL_CIRCLE, PAD_B }, { SCE_CTRL_SQUARE, PAD_X },
+        { SCE_CTRL_TRIANGLE, PAD_Y }, { SCE_CTRL_START, PAD_START }, { SCE_CTRL_SELECT, PAD_BACK },
+        { SCE_CTRL_UP, PAD_UP }, { SCE_CTRL_DOWN, PAD_DOWN }, { SCE_CTRL_LEFT, PAD_LEFT },
+        { SCE_CTRL_RIGHT, PAD_RIGHT },
+        { SCE_CTRL_LTRIGGER, PAD_LTRIG }, { SCE_CTRL_RTRIGGER, PAD_RTRIG },   /* (a controller's L2 / R2) */
+        { SCE_CTRL_L1, PAD_WHITE }, { SCE_CTRL_R1, PAD_BLACK },
+        { SCE_CTRL_L3, PAD_LTHUMB }, { SCE_CTRL_R3, PAD_RTHUMB } };
+    uint32_t h = 0;
+    for (size_t b = 0; b < sizeof B / sizeof B[0]; b++) if (pad.buttons & B[b].sce) h |= 1u << B[b].bit;
+    float lx = stick(pad.lx), ly = -stick(pad.ly), rx = stick(pad.rx), ry = -stick(pad.ry);
+    dead_zone(&lx, &ly);
+    dead_zone(&rx, &ry);
+    p->held = h;
+    p->axis[0] = lx; p->axis[1] = ly; p->axis[2] = rx; p->axis[3] = ry;
+    p->connected = 1;
+    return 1;
 }

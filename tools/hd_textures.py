@@ -41,8 +41,11 @@ def key(raw):
     return h
 
 
+WORLDS = ROOT + "/disc/xbox/Worlds"     # the Xbox disc's levels (the installer points it at the folder it made)
+
+
 def levels(names):
-    all_ = sorted(os.path.basename(p)[:-4].lower() for p in glob.glob(ROOT + "/disc/xbox/Worlds/*.bfa"))
+    all_ = sorted(os.path.basename(p)[:-4].lower() for p in glob.glob(WORLDS + "/*.bfa"))
     return all_ if names == ["all"] else [n.lower() for n in names]
 
 
@@ -70,7 +73,7 @@ def kind(tag, name, w, h):
 def wanted2(level):
     """the same for the plants, cut-outs and the screen's pictures: (kind, factor, RGBA of each size, raw)"""
     out = {}
-    for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/Worlds/%s.bfa" % level):
+    for lab, a, buf, t in textures.find_textures(WORLDS + "/%s.bfa" % level):
         k = kind(a.tag, t["name"], t["w"], t["h"])
         if not k:
             continue
@@ -90,7 +93,7 @@ def wanted2(level):
 def wanted(level):
     """key -> (tag, decoded RGBA of the full size, raw mips) of a level's textures that are enlarged"""
     out = {}
-    for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/Worlds/%s.bfa" % level):
+    for lab, a, buf, t in textures.find_textures(WORLDS + "/%s.bfa" % level):
         if kind(a.tag, t["name"], t["w"], t["h"]) != 0:
             continue
         raw = bytes(buf[t["pix"]:t["pix"] + t["size"]])
@@ -343,7 +346,7 @@ def dxt1(rgba):
     return out.tobytes()
 
 
-def pack(folder, names, out):
+def pack(folder, names, out, log=print):
     os.makedirs(out, exist_ok=True)
     made = {}
     for lv in levels(names):
@@ -379,7 +382,7 @@ def pack(folder, names, out):
                 o += len(d)
             for k, f, d in sorted(head):
                 fo.write(d)
-        print(lv, len(head), "textures,", o // 1024, "KB")
+        log("%s %d textures, %d KB" % (lv, len(head), o // 1024))
 
 
 if __name__ == "__main__":

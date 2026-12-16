@@ -36,7 +36,11 @@ folder for the Vita from your own disc images, with nothing to install or build:
 3. Leave the three boxes ticked: the films (it downloads FFmpeg, the free video converter, if your PC
    has none, and converts them: about 20 minutes), the 38 other languages (it downloads the
    community's translations from TooTawersRecomp) and the game itself (it downloads the latest
-   `LOTR.vpk`). Press **Install**.
+   `LOTR.vpk`). Optional: if you have your own copy of the GameCube HD Texture Remaster pack
+   (see Credits), choose its folder under **GameCube HD pack** and the **Sharper textures** box ticks
+   itself: the installer matches the pack's pictures to the game's textures and makes the 2x and 4x
+   sets for the options' *Textures* row (about 25 minutes, about 220 MB more; textures the pack has no
+   picture for keep the disc's). Press **Install**.
 4. Open `READ ME - how to copy.txt` in the folder it made: copy `LOTR.vpk` and the folder `lotr` to
    the Vita with VitaShell and install `LOTR.vpk`. You still need the Vita set-up under *What you need*
    (the shader compiler, about 4 GB free).

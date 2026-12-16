@@ -48,7 +48,8 @@ def err(s, g):
     return (d[..., :3].sum() + 0.5 * d[..., 3].sum()) * ERR_K
 
 
-def index(pack):
+def index(pack, out=None):
+    """out: where index.npz goes (default: beside the pack's folder)"""
     names, shapes, sigs = [], [], []
     for n in sorted(os.listdir(pack)):
         m = NAME.match(n)
@@ -61,8 +62,8 @@ def index(pack):
         names.append(n)
         shapes.append((int(m.group(1)), int(m.group(2))))
         sigs.append(sig(np.asarray(im)))
-    np.savez(os.path.join(os.path.dirname(pack.rstrip("/")), "index.npz"), names=np.array(names), shapes=np.array(shapes), sigs=np.array(sigs))
-    print(len(names), "pictures")
+    np.savez(out or os.path.join(os.path.dirname(pack.rstrip("/")), "index.npz"), names=np.array(names), shapes=np.array(shapes), sigs=np.array(sigs))
+    return len(names)
 
 
 def tex_hash(rgba):
@@ -76,11 +77,15 @@ def tex_hash(rgba):
     return v ^ ((w << 16) | h)
 
 
-def given():
-    """the recomp's pairs checked by eye: hash -> pack picture's name, or None (kept as it is)"""
-    import zipfile
-    z = zipfile.ZipFile(RECOMP)
-    rd = lambda p: z.read([n for n in z.namelist() if n.endswith("tools/ultra_textures/" + p)][0]).decode()
+def given(texts=None):
+    """the recomp's pairs checked by eye: hash -> pack picture's name, or None (kept as it is). texts: {"pairs.txt": ...,
+    "recipe.txt": ...} (the installer fetches them); default: from the recomp's source zip"""
+    if texts:
+        rd = lambda p: texts[p]
+    else:
+        import zipfile
+        z = zipfile.ZipFile(RECOMP)
+        rd = lambda p: z.read([n for n in z.namelist() if n.endswith("tools/ultra_textures/" + p)][0]).decode()
     out = {}
     for line in rd("recipe.txt").splitlines():
         f = line.split()
@@ -94,11 +99,11 @@ def given():
 
 
 class Pack:
-    def __init__(self, pack):
-        d = np.load(os.path.join(os.path.dirname(pack.rstrip("/")), "index.npz"))
+    def __init__(self, pack, index_path=None, texts=None):
+        d = np.load(index_path or os.path.join(os.path.dirname(pack.rstrip("/")), "index.npz"))
         self.dir, self.names, self.shapes, self.sigs = pack, list(d["names"]), d["shapes"], d["sigs"]
         self.by_name = {n: i for i, n in enumerate(self.names)}
-        self.given = given()
+        self.given = given(texts)
 
     def pick(self, rgba):
         """ultra_pick: the nearest of the same shape, when near enough and clearly nearer than any other"""
@@ -148,8 +153,10 @@ def four(pic, rgba, alpha_from_game):
     return H.border(big, H.PAD * 4, m)
 
 
-def x4(pack, esr, folder, names):
-    P = Pack(pack)
+def x4(pack, esr, folder, names, P=None, log=print, cancel=None):
+    """esr: Real-ESRGAN's folder, or None (the installer: the pack's pictures only - a cut-out's or a screen picture's
+    outline then from the pack's picture too)"""
+    P = P or Pack(pack)
     os.makedirs(folder + "/x4", exist_ok=True)
     count, done = {}, set()
     for lv in H.levels(names):
@@ -161,12 +168,14 @@ def x4(pack, esr, folder, names):
             done.add(key)
             i, how = P.find(rgba)
             count[how] = count.get(how, 0) + 1
-            src = "%s/x4/%s" % (esr, key)
+            if cancel and cancel():
+                raise InterruptedError("stopped")
+            src = "%s/x4/%s" % (esr, key) if esr else ""
             dst = "%s/x4/%s" % (folder, key)
             names_ = [".png"] if k == 0 else (["_c.png", "_a.png"] if k == 2 else [".png", "_a.png"])
             if i is None:
                 for s in names_:
-                    if os.path.exists(src + s):
+                    if src and os.path.exists(src + s):
                         Image.open(src + s).save(dst + s)
                 continue
             big = four(P.picture(i), rgba, k != 0)
@@ -175,15 +184,17 @@ def x4(pack, esr, folder, names):
                 Image.fromarray(np.ascontiguousarray(rgb)).save(dst + ".png")
             else:
                 Image.fromarray(np.ascontiguousarray(big[..., :3] if k == 2 else H.spread(big))).save(dst + names_[0])
-                if os.path.exists(src + "_a.png"):
+                if src and os.path.exists(src + "_a.png"):
                     Image.open(src + "_a.png").save(dst + "_a.png")
+                elif not esr:
+                    Image.fromarray(np.ascontiguousarray(np.repeat(big[..., 3:], 3, 2))).save(dst + "_a.png")
             with open(folder + "/pairs.txt", "a") as f:
                 f.write("%s %s %s %s\n" % (lv, key, how, P.names[i]))
-        print(lv, count, flush=True)
+        log("%s %s" % (lv, count))
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "index":
-        index(sys.argv[2])
+        print(index(sys.argv[2]), "pictures")
     else:
         x4(sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5:] or ["all"])

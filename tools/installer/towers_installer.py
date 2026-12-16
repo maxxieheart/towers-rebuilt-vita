@@ -2,7 +2,8 @@
 
     towers_installer.exe                      a window: choose the images and a folder, press Install
     python tools/installer/towers_installer.py --xbox <image or folder> [--ps2 <image or folder>] --out <folder>
-           [--no-films] [--no-languages] [--no-game] [--ffmpeg <ffmpeg.exe>]      (the same without a window)
+           [--no-films] [--no-languages] [--no-game] [--ffmpeg <ffmpeg.exe>] [--hd <GameCube HD pack folder>]
+                                                                               (the same without a window)
 
 What it makes, in <folder>:
     LOTR.vpk                   the game, the latest release from the project's GitHub (install it with VitaShell)
@@ -283,8 +284,10 @@ def merge_level(xbw, packed):
 # ---- the installation
 
 class Installer:
-    def __init__(self, xbox, ps2, out, films=True, languages=True, game=True, ffmpeg=None, log=print, step=None, bar=None):
+    def __init__(self, xbox, ps2, out, films=True, languages=True, game=True, ffmpeg=None, log=print, step=None, bar=None,
+                 hd_pack=None):
         self.xbox_path, self.ps2_path, self.out = xbox, ps2, os.path.abspath(out)
+        self.hd_pack = hd_pack
         self.films, self.languages, self.game, self.ffmpeg = films, languages, game, ffmpeg
         self.log, self.step, self.bar = log, step or (lambda s: log("== " + s)), bar or (lambda f: None)
         self.cancelled = False
@@ -403,6 +406,8 @@ class Installer:
 
         if films:
             self.make_films(films, work, os.path.join(lotr, "video"))
+        if self.hd_pack:
+            self.make_hd(lotr, work)
         if self.languages:
             self.make_languages(xb, ps, work, os.path.join(lotr, "lang"))
         if self.game:
@@ -508,6 +513,55 @@ class Installer:
         self.bar(1)
 
     # -- languages
+
+    # -- sharper textures (the player's own copy of the GameCube HD pack)
+
+    def find_pack(self):
+        """the HD pack's picture folder (GLOS69: tex1_<w>x<h>_<hash>_<n>.dds / .png), the one given or one inside it"""
+        import hd_pack
+        best, most = None, 0
+        for root, _, names in os.walk(self.hd_pack):
+            n = sum(1 for x in names if hd_pack.NAME.match(x))
+            if n > most:
+                best, most = root, n
+        if most < 100:
+            raise Stop("No GameCube HD pack pictures (tex1_....dds) found in %s." % self.hd_pack)
+        return best, most
+
+    def make_hd(self, lotr, work):
+        """hd/<level>.htp (Textures: 4x) and hd/2x/<level>.htp (2x), as tools/hd_pack.py and tools/hd_textures.py make them,
+        from the pack's pictures only: a texture the pack has no picture for keeps the disc's own"""
+        import hd_pack
+        import hd_textures
+        pack, n = self.find_pack()
+        self.step("Sharper textures: reading the HD pack (%d pictures)" % n)
+        texts = {}
+        for name in ("pairs.txt", "recipe.txt"):       # (the pairs checked by eye, TooTawersRecomp's, MIT)
+            texts[name] = fetch(RECOMP_RAW + "tools/ultra_textures/" + name).decode("utf-8")
+        hd = os.path.join(work, "hd")
+        os.makedirs(hd, exist_ok=True)
+        idx = os.path.join(hd, "index.npz")
+        hd_pack.index(pack, idx)
+        self.check_cancel()
+        hd_textures.WORLDS = os.path.join(lotr, "xbox", "Worlds")
+        levels = hd_textures.levels(["all"])
+        P = hd_pack.Pack(pack, idx, texts)
+        self.step("Sharper textures: matching the pack's pictures to the game's textures")
+        for i, lv in enumerate(levels):
+            try:
+                hd_pack.x4(pack, None, hd, [lv], P, log=lambda s: self.log("  " + s), cancel=lambda: self.cancelled)
+            except InterruptedError:
+                raise Stop("Stopped.")
+            self.bar((i + 1) / len(levels) * 0.5)
+        self.step("Sharper textures: packing them for the Vita")
+        for k, (big, sub) in enumerate(((True, "hd"), (False, os.path.join("hd", "2x")))):
+            hd_textures.BIG = big                         # (4x: the levels' 128-wide ones four times too; 2x: twice)
+            for i, lv in enumerate(levels):
+                self.check_cancel()
+                hd_textures.pack(hd, [lv], os.path.join(lotr, sub), log=lambda s: None)
+                self.bar(0.5 + (k * len(levels) + i + 1) / (2 * len(levels)) * 0.5)
+        size = sum(os.path.getsize(os.path.join(r, f)) for r, _, fs in os.walk(os.path.join(lotr, "hd")) for f in fs)
+        self.log("Sharper textures: %d levels, %.0f MB (hd and hd/2x)." % (len(levels), size / 1e6))
 
     def make_languages(self, xb, ps, work, out):
         import lang_files                                  # (tools/lang_files.py)
@@ -640,7 +694,7 @@ def window():
 
     def S(v):
         return int(round(v * k))
-    W, H = 880, 660
+    W, H = 880, 730
     root.geometry("%dx%d" % (S(W), S(H)))
     root.resizable(False, False)
     root.configure(bg="#05070e")
@@ -778,7 +832,8 @@ def window():
     xbox, ps2 = tk.StringVar(), tk.StringVar()
     out = tk.StringVar(value=os.path.join(os.path.expanduser("~"), "Desktop", "TowersRebuilt for Vita"))
     films, langs, game = tk.BooleanVar(value=True), tk.BooleanVar(value=True), tk.BooleanVar(value=True)
-    panel(40, 126, 840, 300, "Your game")
+    hd, hd_on = tk.StringVar(), tk.BooleanVar(value=False)
+    panel(40, 126, 840, 344, "Your game")
     field_font = tkfont.Font(root, font=F_SMALL)
     fields = {}
 
@@ -858,14 +913,32 @@ def window():
         if p:
             var.set(p)
 
+    def pick_pack():
+        p = filedialog.askdirectory(title="Your GameCube HD pack (its folder, e.g. GLOS69)")
+        if not p:
+            return
+        hd.set(p)
+        set_badge(hd, "wait", "checking…")
+
+        def work():
+            import hd_pack
+            n = 0
+            for _, _, names in os.walk(p):
+                n += sum(1 for x in names if hd_pack.NAME.match(x))
+            res = (True, "%d pictures" % n) if n >= 100 else (False, "no pack pictures")
+            if hd.get() == p:
+                root.after(0, lambda: (set_badge(hd, *res), hd_on.set(res[0])))
+        threading.Thread(target=work, daemon=True).start()
+
     field_row(170, "Xbox disc image", "USA or European disc - needed", xbox,
               lambda: pick_file(xbox, "Your Xbox disc image (USA or Europe)", "xbox"))
     field_row(214, "PS2 disc image", "USA or European disc - optional: the PlayStation's buttons", ps2,
               lambda: pick_file(ps2, "Your PS2 disc image (USA or Europe)", "ps2"))
     field_row(258, "Folder to make", "", out, lambda: pick_dir(out, "Where to make the folder for the Vita"))
+    field_row(302, "GameCube HD pack", "your own copy - optional: sharper textures", hd, pick_pack)
 
     # -- what to make
-    panel(40, 314, 840, 424, "What to make")
+    panel(40, 358, 840, 493, "What to make")
 
     def check_row(y, var, label, note):
         box = rect(62, y - 8, 78, y + 8, fill=FIELD, outline=SILVER, width=max(1, S(1)))
@@ -884,24 +957,25 @@ def window():
         var.trace_add("write", paint)
         paint()
 
-    check_row(348, films, "The films", "made into MP4 with FFmpeg (downloaded if needed) - about 20 minutes")
-    check_row(373, langs, "38 more languages", "the community's translations, downloaded")
-    check_row(398, game, "The game itself", "LOTR.vpk, the latest release, downloaded")
+    check_row(392, films, "The films", "made into MP4 with FFmpeg (downloaded if needed) - about 20 minutes")
+    check_row(417, langs, "38 more languages", "the community's translations, downloaded")
+    check_row(442, game, "The game itself", "LOTR.vpk, the latest release, downloaded")
+    check_row(467, hd_on, "Sharper textures", "from your GameCube HD pack (chosen above)")
 
     # -- progress and the log
-    status = text(42, 444, "Choose your disc images and a folder, then press Install.", font=F_BODY, fill=TEXT, anchor="w")
-    percent = text(838, 444, "", font=(caps, 10), fill=GOLD, anchor="e")
-    rect(40, 458, 840, 468, fill=FIELD, outline=FIELD_LINE, width=max(1, S(1)))
-    fill_bar = rect(41, 459, 41, 467, fill=GOLD, width=0)
-    shine = rect(41, 459, 41, 462, fill=GOLD_H, width=0)
-    panel(40, 482, 840, 586, None)
+    status = text(42, 513, "Choose your disc images and a folder, then press Install.", font=F_BODY, fill=TEXT, anchor="w")
+    percent = text(838, 513, "", font=(caps, 10), fill=GOLD, anchor="e")
+    rect(40, 527, 840, 537, fill=FIELD, outline=FIELD_LINE, width=max(1, S(1)))
+    fill_bar = rect(41, 528, 41, 536, fill=GOLD, width=0)
+    shine = rect(41, 528, 41, 531, fill=GOLD_H, width=0)
+    panel(40, 551, 840, 655, None)
     logbox = tk.Text(root, wrap="word", state="disabled", bg=PANEL, fg=DIM, font=F_LOG, relief="flat", bd=0,
                      highlightthickness=0, insertbackground=TEXT, selectbackground="#4b5d7a", padx=S(4), pady=S(2))
-    cv.create_window(S(52), S(490), anchor="nw", window=logbox, width=S(776), height=S(88))
+    cv.create_window(S(52), S(559), anchor="nw", window=logbox, width=S(776), height=S(88))
     logbox.tag_configure("step", foreground=GOLD, font=(caps, 10))
     logbox.tag_configure("bad", foreground=BAD)
 
-    text(42, 620, "Your game files stay on this PC: the folder is yours, not to be shared.", font=(serif, 10, "italic"),
+    text(42, 689, "Your game files stay on this PC: the folder is yours, not to be shared.", font=(serif, 10, "italic"),
          fill="#7d889c", anchor="w")
     running = {"inst": None}
 
@@ -925,8 +999,8 @@ def window():
 
         def paint():
             x1 = S(41 + 798 * f)
-            cv.coords(fill_bar, S(41), S(459), x1, S(467))
-            cv.coords(shine, S(41), S(459), x1, S(462))
+            cv.coords(fill_bar, S(41), S(528), x1, S(536))
+            cv.coords(shine, S(41), S(528), x1, S(531))
             cv.itemconfigure(percent, text="%d%%" % round(f * 100) if f > 0 else "")
         ui(paint)
 
@@ -944,9 +1018,12 @@ def window():
         if ps2.get() and not os.path.exists(ps2.get()):
             messagebox.showerror("The Towers Rebuilt", "The PS2 disc image was not found.")
             return
+        if hd_on.get() and (not hd.get() or not os.path.isdir(hd.get())):
+            messagebox.showerror("The Towers Rebuilt", "For sharper textures, choose the folder of your GameCube HD pack first.")
+            return
         os.makedirs(out.get(), exist_ok=True)
         inst = Installer(xbox.get(), ps2.get() or None, out.get(), films.get(), langs.get(), game.get(),
-                         log=log, step=step, bar=setbar)
+                         log=log, step=step, bar=setbar, hd_pack=hd.get() if hd_on.get() else None)
         running["inst"] = inst
         go.set_enabled(False)
         stop.set_enabled(True)
@@ -969,8 +1046,8 @@ def window():
             running["inst"].cancelled = True
             cv.itemconfigure(status, text="Stopping after this step…", fill=DIM)
 
-    stop = Button(592, 602, 700, 638, "Stop", cancel)
-    go = Button(712, 600, 840, 640, "Install", start, primary=True, font=F_BIG)
+    stop = Button(592, 671, 700, 707, "Stop", cancel)
+    go = Button(712, 669, 840, 709, "Install", start, primary=True, font=F_BIG)
     stop.set_enabled(False)
     if os.environ.get("TOWERS_INSTALLER_SHOT"):     # (a picture of the window for checking its look, then close)
         def shot():
@@ -997,7 +1074,7 @@ def main():
         print(__doc__)
         sys.exit(2)
     inst = Installer(val("--xbox"), val("--ps2"), val("--out"), "--no-films" not in args, "--no-languages" not in args,
-                     "--no-game" not in args, val("--ffmpeg"))
+                     "--no-game" not in args, val("--ffmpeg"), hd_pack=val("--hd"))
     try:
         inst.run()
     except Stop as e:

@@ -6,6 +6,7 @@
  * bit-for-bit comparison has been made here.
  */
 #include "music.h"
+#include "xbe_regions.h"
 #include "sound.h"
 #include "object.h"
 #include "platform.h"
@@ -79,10 +80,11 @@ static int xbe_u32(const uint8_t *x, size_t len, uint32_t va, uint32_t *v)
 int music_load_timing_xbe(const uint8_t *x, size_t len)
 {
     if (!x || len < 0x200 || memcmp(x, "XBEH", 4) != 0) return 0;
+    xbe_build_detect(x, len);
     music.ntiming = 0;
     for (uint32_t i = 0; i < 61; i++) {                       /* 0x1d7c80 .. 0x1d7d74 */
         uint32_t e, f[6];
-        if (!xbe_u32(x, len, 0x1d7c80u + 4 * i, &e)) return 0;
+        if (!xbe_u32(x, len, xbe_va(0x1d7c80u) + 4 * i, &e)) return 0;
         for (uint32_t k = 0; k < 6; k++)
             if (!xbe_u32(x, len, e + 4 * k, &f[k])) return 0;
         SndTiming *t = &music.timing[music.ntiming];
@@ -730,10 +732,11 @@ void music_init(void)
 int sound_load_echoes_xbe(const uint8_t *x, size_t len)
 {
     if (!x || len < 0x200 || memcmp(x, "XBEH", 4) != 0) return 0;
+    xbe_build_detect(x, len);
     for (uint32_t i = 0; i < SND_ECHOES; i++) {
         uint32_t which, at;                        /* 0x1d7da8: the game's ten of DirectSound's 26 presets */
-        if (!xbe_u32(x, len, 0x1d7da8u + 4 * i, &which) || which > 25) return 0;
-        if (!xbe_u32(x, len, 0x1d7dd0u + 4 * which, &at)) return 0;
+        if (!xbe_u32(x, len, xbe_va(0x1d7da8u) + 4 * i, &which) || which > 25) return 0;
+        if (!xbe_u32(x, len, xbe_va(0x1d7dd0u) + 4 * which, &at)) return 0;
         int o = xbe_off(x, len, at, 48);           /* an I3DL2 listener: PlatEcho's twelve values in this order */
         if (o < 0) return 0;
         memcpy(&sound_echoes[i], x + o, sizeof sound_echoes[i]);

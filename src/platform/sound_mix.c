@@ -271,21 +271,24 @@ static int load_streams(const char *lv)
     uint8_t *x = (uint8_t *)plat_file_load(p, &size);
     if (!x) return 0;
     if (size >= 0x30 && memcmp(x, "SDBK", 4) == 0) {
-        int n = rd16(x + 0x1c), ns = rd16(x + 0x1a);
-        size_t so = 0x30 + (size_t)n * 16;
+        /* (version 6, the European disc's: the header 4 bytes longer, the counts at +0x1c / +0x1e, the cues from 0x34) */
+        int v6 = rd16(x + 4) >= 6;
+        int n = rd16(x + (v6 ? 0x1e : 0x1c)), ns = rd16(x + (v6 ? 0x1c : 0x1a));
+        size_t cues = v6 ? 0x34 : 0x30;
+        size_t so = cues + (size_t)n * 16;
         if (so + (size_t)ns * 20 <= size) {
             snames = (StreamName *)calloc((size_t)n, sizeof *snames);
             for (int i = 0; snames && i < n; i++) {
-                const uint8_t *c = x + 0x30 + 16 * i;
+                const uint8_t *c = x + cues + 16 * i;
                 uint32_t no = rd32(c + 4);
                 int snd = rd16(c + 2), wave = -1, again = 0;
                 if (snd < ns) {
                     const uint8_t *q = x + so + 20 * snd;
                     uint32_t v = rd32(q);
                     if (q[0xb] & 8) wave = (int)v;
-                    else if (v + 4 <= size) {
+                    else if (v < size && size - v >= 4) {   /* (no "v + 4 <= size": the European disc has v = 0xFFFFFFFF) */
                         uint32_t ev = rd32(x + v) >> 8;
-                        if (ev + 12 <= size) {
+                        if (ev < size && size - ev >= 12) {
                             wave = rd16(x + ev + 8);
                             again = rd16(x + ev + 6) == 0xffff ? -1 : rd16(x + ev + 6);
                         }

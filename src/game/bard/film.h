@@ -57,6 +57,9 @@ extern FilmHooks film_hooks;
 
 /* the film's file for the platform: "video/<name lower case>.mp4" (Xbox "d:\FMV\<name>.bik") */
 void bard_film_path(char *out, int size, const char *name);
+/* the film's sound effects (the table at Xbox 0x17c730): those due in (from, to] seconds of the film named (no folder, no
+   extension) are played through film_hooks.sfx */
+void bard_film_cues_between(const char *name, float from, float to);
 int bard_film_open(BardFilm *f, const char *name, int skip, void *subtitle);   /* 0 = no film */
 /* one frame: dt the frame's seconds, skip a press of Start / A this frame. Returns 1 while
  * the film plays, 0 when it ended or was skipped (closed then). */

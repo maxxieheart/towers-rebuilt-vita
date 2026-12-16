@@ -1,5 +1,6 @@
 /* ClCheatCodes: see cheats.h. */
 #include "cheats.h"
+#include "xbe_regions.h"
 #include "frontend.h"
 #include "bard/bard.h"
 #include "player/player.h"
@@ -61,7 +62,8 @@ static int known_effect(uint32_t a)
 int cheats_load_xbe(const uint8_t *x, size_t len)
 {
     if (!x || len < 0x200 || memcmp(x, "XBEH", 4) != 0) return 0;
-    long o = xbe_offset(x, len, CODES_VA, CHEAT_CODES * 0x18u);
+    xbe_build_detect(x, len);
+    long o = xbe_offset(x, len, xbe_va(CODES_VA), CHEAT_CODES * 0x18u);
     if (o < 0) return 0;
     CheatCode c[CHEAT_CODES];
     for (int i = 0; i < CHEAT_CODES; i++) {

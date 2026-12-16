@@ -55,6 +55,9 @@ void animobj_handle_message(Obj *o, int type, Msg *m);
 void animobj_set_position(Obj *o, float x, float y, float z);
 void animobj_set_model_orientation(Obj *o, const float v[4]);
 void animobj_get_model_orientation(const Obj *o, float v[4]);
+struct AnimFigure;
+/* where a character's head looks (CActor::getHeadTargetPos 0x81cc0), given to every character's figure (NULL: nowhere) */
+extern int (*animobj_head_target)(struct AnimFigure *f, float out[4]);
 void animobj_set_shadows(Obj *o, int on);
 /* SetActive (0x869e0): ClGameObj's, then every attached object's */
 void animobj_set_active(Obj *o, int on);

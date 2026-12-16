@@ -192,6 +192,26 @@ static void cam_box_point(Obj *o, int box, float out[3])
     if (box_point(o, box, p)) memcpy(out, p, 12);
 }
 
+/* ---- the camera's links to the rest (each was unconnected: tools/hook_list.py) ---------------- */
+
+/* a cut to a script camera (0x67d60 -> ClPlayer::cameraHasCut 0x97e10): the stick keeps the heading of before the cut
+   until it is moved */
+static void cam_cut(CameraObj *c) { (void)c; player_camera_has_cut(); }
+/* a DoubleTreadTimed path at its end (path.c): MessageManager::Trigger 0xc7100(the camera's object, 0xb), its script's
+   OnTrigger(11) */
+static void cam_message(CameraObj *c, int msg) { if (c && c->obj) msg_trigger(c->obj, msg); }
+/* solveFrameCombatants' box of a fighter (0x66780: its BoundingInfo, vtable +0x84, box_min +0xf0 / box_max +0x100);
+   without a collision part, its position */
+static void cam_bounds(Obj *o, float mn[3], float mx[3])
+{
+    const CollObj *k = o->coll;
+    if (!k) { mn[0] = mx[0] = o->pos.x; mn[1] = mx[1] = o->pos.y; mn[2] = mx[2] = o->pos.z; return; }
+    memcpy(mn, k->bound.box_min, 12);
+    memcpy(mx, k->bound.box_max, 12);
+}
+/* the shake's distance (0x617f0): from the camera drawn (CYoGameData +0x2090) */
+static void cam_view_position(float out[3]) { out[0] = level_shown.pos[0]; out[1] = level_shown.pos[1]; out[2] = level_shown.pos[2]; }
+
 /* ---- the level's status (CYoGameData::setUpdateStatus) ------------------------------------ */
 
 static void check_pickups(Obj *o)       /* CActor::Update's 0x8f0a0(itself, its position) */
@@ -202,6 +222,10 @@ static void check_pickups(Obj *o)       /* CActor::Update's 0x8f0a0(itself, its 
 static void hold_sound(int on) { if (on) sound_pause(); else sound_resume(); }   /* 0xc35b0 / 0xc35c0 */
 static void game_over(void) { world_status = PLAY_DIED; }
 static void death_view(int player) { if (player) music_play_death(); }   /* 0xc38a0 */
+float level_death_fx = -1.0f;
+/* the death cameras' fade (0x64d40 / 0x654a0 -> 0xe94e0(f), the film's alpha at 0x1cb8e8): the burning eye comes up over
+   the dying hero during the slow view. Unconnected before: nothing, then a cut to the film. */
+static void death_amount(float t) { level_death_fx = t; }
 static void wade(int on) { if (on) sound_wade_start(); else sound_wade_stop(); }
 
 /* every script command is counted (level_command_calls); the ones that are not ported
@@ -302,8 +326,13 @@ void level_connect(void)
     fe_hooks.sound_hold = hold_sound;
     player_connect_hooks();
     actor_hooks.update_bounds = animobj_update_bounding_info;   /* CActor::Update's +0x6c */
+    camera_hooks.camera_cut = cam_cut;
+    camera_hooks.bounds = cam_bounds;
+    camera_hooks.camera_message = cam_message;
+    camera_hooks.view_position = cam_view_position;
     camera_hooks.game_over = game_over;
     camera_hooks.death_fx_begin = death_view;
+    camera_hooks.death_fx_amount = death_amount;
     player_hooks.held = pl_held;
     player_hooks.pressed = pl_pressed;
     player_hooks.released = pl_released;

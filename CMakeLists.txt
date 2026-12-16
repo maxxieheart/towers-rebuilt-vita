@@ -24,6 +24,7 @@ add_library(lotr_core STATIC
   src/game/bundle.c
   src/game/vm.c
   src/game/level.c
+  src/game/xbe_regions.c
   src/game/script/ltable.c
   src/game/script/lobject.c
   src/game/script/ldo.c
@@ -398,7 +399,7 @@ elseif(LOTR_PLATFORM STREQUAL "vita")
   foreach(f ${LOTR_MANUAL})
     list(APPEND LOTR_SCE_FILES FILE ${LOTR_SCE}/${f} sce_sys/${f})
   endforeach()
-  vita_create_vpk(LOTR.vpk LOTR00002 lotr.self VERSION 01.50 NAME "The Towers Rebuilt" ${LOTR_SCE_FILES})
+  vita_create_vpk(LOTR.vpk LOTR00002 lotr.self VERSION 01.80 NAME "The Towers Rebuilt" ${LOTR_SCE_FILES})
 endif()
 
 # ---- Vita test app: build/vita/LOTRTest.vpk (title id LOTR00001) -------------------------

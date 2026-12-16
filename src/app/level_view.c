@@ -950,7 +950,8 @@ static void gather_char(Obj *o, void *ctx)
         C->gskin = malloc((size_t)C->gcap * sizeof *C->gskin);
         if (!C->gskin) { C->gcap = 0; V.st.chars_skipped++; return; }
     }
-    C->shadow = c->sh && !obj_shimmers(o) && o->faded < 0.3f ? shadow_gl_reserve(&V.sh, slot_gl(C)->model, c->vp) : -1;
+    /* (+0x460 bit 4: SetShadows 0x86660's 6 = casts one, 2 = none; the draw 0x864b0 hands it to the model's) */
+    C->shadow = c->sh && (o->shadows & 4) && !obj_shimmers(o) && o->faded < 0.3f ? shadow_gl_reserve(&V.sh, slot_gl(C)->model, c->vp) : -1;
     nchar_slot++;
 }
 
@@ -1400,8 +1401,31 @@ static void vo_draw(void)                                                   /* 0
     hud_subs_draw(t, 2);
 }
 
+/* ClWind for the particles (getWindVector 0x4ddc0: tickGravity 0x32780 / 0x34200, tickGeneralGravity 0x34050): every
+   level, every frame (CYoGameData 0xf2ff0: setBaseDirection 0x4dd10 with minus the viewing direction, tick 0x4d9f0).
+   Unconnected before: smoke and embers never drifted. (The rain and snow tick their own copy, weather_gl.c: the same
+   wind from the same start.) */
+static WxWind game_wind;
+static int game_wind_on;
+static void view_wind_tick(float dt)
+{
+    if (!game_wind_on) { wind_init(&game_wind); game_wind_on = 1; }
+    float f[3] = { level_shown.target[0] - level_shown.pos[0], level_shown.target[1] - level_shown.pos[1],
+                   level_shown.target[2] - level_shown.pos[2] };
+    float l = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    for (int k = 0; k < 3; k++) game_wind.base[k] = l > 0.0f ? -f[k] / l : 0.0;
+    wind_tick(&game_wind, dt > 0.1f ? 0.1 : dt);
+}
+static void view_wind_get(float o[4])
+{
+    o[0] = (float)game_wind.vec[0]; o[1] = (float)game_wind.vec[1]; o[2] = (float)game_wind.vec[2]; o[3] = 0.0f;
+}
+
 static void cine_connect(void)
 {
+    game_wind_on = 0;
+    world_hooks.wind_tick = view_wind_tick;
+    pfx_hook_wind = view_wind_get;
     if (hud_subs_find(V.buf, V.size, 0xF, &vo_subs) != 0) vo_subs.count = 0;
     vo_clear();
     vo_show = 1;
@@ -1574,10 +1598,10 @@ static void draw_menu(int w, int h, const FeMenu *m, uint32_t title)
 }
 
 static int eye;         /* the death film: 0 not started, 1 running, -1 not there */
-static void death_picture(void)
+static void death_picture(float alpha)    /* (alpha < 1: over the game, the death view's fade-in; 1: on black) */
 {
     float sw = screen2d_width();
-    screen2d_rect(0, 0, sw, 480, 0, 0, 0, 255);
+    if (alpha >= 1.0f) screen2d_rect(0, 0, sw, 480, 0, 0, 0, 255);
     if (!eye) {
         eye = plat_movie_open("video/death.mp4") == 0 ? 1 : -1;
         if (eye > 0) plat_movie_loop(1);
@@ -1586,7 +1610,8 @@ static void death_picture(void)
     if (eye > 0) plat_movie_update();
     unsigned t = eye > 0 ? plat_movie_texture(&vw, &vh) : 0;
     float z = sw / 640.0f;
-    if (t) screen2d_quad(t, 0, 240.0f - 240.0f * z, sw, 240.0f + 240.0f * z, 0, 0, 1, 1, 0xffffffffu, 0);
+    uint32_t a = alpha >= 1.0f ? 255u : (uint32_t)(alpha * 255.0f);
+    if (t) screen2d_quad(t, 0, 240.0f - 240.0f * z, sw, 240.0f + 240.0f * z, 0, 0, 1, 1, a << 24 | 0xffffffu, 0);
 }
 static void death_picture_end(void)
 {
@@ -1766,9 +1791,13 @@ void level_view_draw(int w, int h, float dt)
     play2d_draw(&level_shown, level_play.paused || level_play.dead, hud_records, NULL);
     subs_dt = dt;
     if (fe_settings.subtitles && !level_play.paused) { bard_draw_subtitles(); vo_draw(); }
+    float fade = level_death_fx;
+    level_death_fx = -1.0f;
     if (level_play.dead) {
-        death_picture();
+        death_picture(1.0f);
         draw_menu(w, h, &level_play.death, (uint32_t)level_play.death_title);
+    } else if (fade > 0.0f) {
+        death_picture(fade > 1.0f ? 1.0f : fade);
     } else {
         death_picture_end();
         if (level_play.paused) {

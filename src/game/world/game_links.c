@@ -295,6 +295,30 @@ static void trigger_occupy(TriggerObj *t)
     if (r >= 0) room_occupy(pathmap_get_room(&pathmap, r), &t->obj);
 }
 
+/* CreateOccupiedOverlay's look at an occupant (0x5c280): with +0x110 bit 20 (a trigger set to fill its tiles) the
+   outline of its corners 1, 2, 6, 5 (+0x2cc, +0x2d8, +0x308, +0x2fc: x and y); else its collision part - an oriented
+   box (+0x2a0 = 3) by its bounding corners 2, 3, 6, 7 (+0x80, +0x90, +0xc0, +0xd0), anything else a circle of its
+   radius (+0x2ac). Unconnected before: the path map's overlay never marked what stands in a room. */
+static const OccupantShape *occupant_shape(const Obj *o)
+{
+    static OccupantShape sh;
+    memset(&sh, 0, sizeof sh);
+    if ((o->flags102 & 0x10) && o->cls == &trigger_obj_class) {
+        static const int k[4] = { 1, 2, 6, 5 };
+        const TriggerObj *t = (const TriggerObj *)o;
+        sh.use_corners = 1;
+        for (int i = 0; i < 4; i++) { sh.corner[i][0] = t->corner[k[i]][0]; sh.corner[i][1] = t->corner[k[i]][1]; }
+        return &sh;
+    }
+    const CollObj *c = o->coll;
+    if (!c) return NULL;
+    static const int b[4] = { 2, 3, 6, 7 };
+    sh.coll_type = c->coll_type;
+    sh.radius = c->radius;
+    for (int i = 0; i < 4; i++) memcpy(sh.obb[i], c->bound.corner[b[i]], sizeof sh.obb[i]);
+    return &sh;
+}
+
 static void flock_anim(Obj *a, int anim, float speed)                         /* 0x86580 */
 {
     if (a && a->anim_ctl && a->anim_ctl->fig) animobj_set_next_anim(a, anim, 3, 0, 0, speed, 1, 0);
@@ -403,6 +427,93 @@ static int hero_bone(int kind)                                               /* 
     return b && n ? (int)b[0] : -1;
 }
 static int hero_pfx_alive(int id) { return pfx_of(id) != NULL; }
+/* drawTargetSymbol's light bulb put on its target (0x97e60): the point plus the offset (0x1d710), the particle's object
+   moved there (0x8e190 its object, 0x181c0 SetPosition). Unconnected before: the bulb stayed where it was started, at the
+   player's feet. */
+/* an object's bounding centre (its BoundingInfo, vtable +0x84, +0xe0): getHeadTargetPos for a collision object */
+static void head_bounds_point(Obj *o, float out[4])
+{
+    if (o->coll) { out[0] = o->coll->bound.centre[0]; out[1] = o->coll->bound.centre[1]; out[2] = o->coll->bound.centre[2]; }
+    else { out[0] = o->pos.x; out[1] = o->pos.y; out[2] = o->pos.z; }
+    out[3] = 1.0f;
+}
+
+/* CActor::getHeadTargetPos (0x81cc0): the hero's own (ClPlayer 0x9b170); anyone else looks at its brain's target - a
+   figure (+0x124 bit 8) by its bone 0 when that is within 10 of it in x and y (0x7f9e0), a collision object (bit 2) by
+   its bounding centre, else its position. Unconnected before: no head ever turned to a target. */
+static int head_target(struct AnimFigure *f, float out[4])
+{
+    const struct AnimController *c = (const struct AnimController *)f->owner;
+    Obj *o = c ? c->client : NULL;
+    if (!o) return 0;
+    if (o == world.player) return player_head_target_pos(out);
+    Obj *t = o->brain ? o->brain->target : NULL;
+    if (!t) return 0;
+    if (t->flags114 & OBJ_IS_ANIM) {
+        if (!t->anim_ctl || !player_hooks.bone_point || !player_hooks.bone_point(t, 0, out)) return 0;
+        volatile float dx = (float)((double)out[0] - t->pos.x), dy = (float)((double)out[1] - t->pos.y);
+        volatile float xx = dx * dx, yy = dy * dy;
+        volatile float d2 = xx + yy;
+        return sqrt((double)d2) <= 10.0;
+    }
+    if (t->flags114 & OBJ_IS_COLL) {
+        head_bounds_point(t, out);
+        return 1;
+    }
+    out[0] = t->pos.x; out[1] = t->pos.y; out[2] = t->pos.z; out[3] = 1.0f;
+    return 1;
+}
+
+/* the trigger walk's other types (CActor's is objects.c's), vtable +0x50: a projectile (0xd5a10) - while it may touch
+   triggers (+0x110 bit 12), the triggers it crossed from its last place to this one, as type 0x80; a weapon lying in the
+   level (type 0x16, ClProp 0x90eb0 EndMovementChecks). Unconnected before: triggers set to react to arrows, thrown and
+   loose weapons (SetToTriggerOnPlayerWeapon / EnemyWeapon / NPCWeapon) never went off. */
+static void other_trigger_check(Obj *o)
+{
+    if (o->type == OBJT_PROJECTILE) {
+        ProjectileObj *p = (ProjectileObj *)o;
+        if (o->flags101 & 0x10) trigger_check(o, p->pos, p->prev, 0x80);
+    } else if (o->type == OBJT_PROP2) {
+        prop_end_movement_checks((Prop *)o);
+    }
+}
+
+/* a projectile's pool slot taken again (Init 0xd4d40): its shake switch, spin and age cleared. Unconnected before: a slot
+   last used by a scripted shot could shake the camera again on another's impact. */
+static void proj_slot_init(ProjectileObj *p) { p->shake_b[3] = 0; p->spin_rate = 0.0f; p->age = 0.0f; }
+
+/* a burst (projectile type 0x1a, 0xd9dc0(15)): every character and enemy (types 3, 0x17) alive (IsAlive 0x61260: health
+   above 0) within the radius of where it burst catches fire, 10 s (burstIntoFlames 0x840c0(10, 3)). Unconnected before:
+   nothing caught fire. */
+typedef struct { const float *at; float radius; } BurstCtx;
+static void burst_one(Obj *o, void *ctx)
+{
+    const BurstCtx *b = (const BurstCtx *)ctx;
+    float dx = o->pos.x - b->at[0], dy = o->pos.y - b->at[1], dz = o->pos.z - b->at[2];
+    if (sqrtf(dx * dx + dy * dy + dz * dz) < b->radius && actor_health(o) > 0) actor_burst_into_flames(o, 10.0f, 3);
+}
+static void burst_ignite(ProjectileObj *p, float radius)
+{
+    BurstCtx b = { p->pos, radius };
+    world_foreach(0x800008u, burst_one, &b);
+}
+
+/* UpdatePerfectPfx's last step (0x9bfd0, loc_9c0f1 / loc_9c1f1) for each perfect-weapon glow: the player's movement
+   this frame (smDeltaPos) turned into the glow's previous frame (the transposed rotation, 0x27a30 / 0xff1bb) as its
+   place on the bone (+0x2c0, 0x2b840): the glow keeps up with a running hero. Unconnected before: a frame behind. */
+static void hero_pfx_shift(void *obj, const float d[4])
+{
+    PfxObj *p = (PfxObj *)obj;
+    float (*m)[4] = p->prev_matrix;
+    memset(p->local, 0, sizeof p->local);
+    p->local[0][0] = p->local[1][1] = p->local[2][2] = p->local[3][3] = 1.0f;
+    for (int j = 0; j < 3; j++) p->local[3][j] = d[0] * m[j][0] + d[1] * m[j][1] + d[2] * m[j][2];
+}
+static void hero_pfx_place(int id, const float pos[4], const float off[4])
+{
+    PfxObj *p = pfx_of(id);
+    if (p) obj_set_position(&p->obj, pos[0] + off[0], pos[1] + off[1], pos[2] + off[2]);
+}
 
 /* ---- the script commands ---------------------------------------------------------------------- */
 
@@ -481,6 +592,11 @@ void game_links_install(void)
     w2w_hooks.hit_spark = hit_spark;
     w2w_hooks.hit_blood = hit_blood;
 
+    proj_hooks.burst_ignite = burst_ignite;
+    world_hooks.other_trigger_check = other_trigger_check;
+    animobj_head_target = head_target;
+    player_hooks.bounds_point = head_bounds_point;
+    proj_hooks.init = proj_slot_init;
     proj_hooks.hit_spark = hit_spark;
     proj_hooks.landed = shot_landed;
     proj_hooks.hit_blood = hit_blood;
@@ -511,10 +627,12 @@ void game_links_install(void)
     proj_hooks.shake = shot_shake;
     proj_hooks.warn_target = warn_warg;
     trigger_hooks.occupy = trigger_occupy;
+    pm_occupant_shape = occupant_shape;
     actor_hooks.camera_shake = anim_shake;
     boulder_hooks.crush = boulder_crush;
     boulder_hooks.set_damage_state = boulder_break;
     flock_hooks.set_next_anim = flock_anim;
+    flock_hooks.set_shadows = animobj_set_shadows;   /* (0x86660: a flock's birds and bats cast none; unconnected before) */
 
     prog_hooks.hp = hero_hp;
     prog_hooks.max_hp = hero_max_hp;
@@ -536,6 +654,7 @@ void game_links_install(void)
     actor_hooks.trigger_particle = at_particle;
 
     blast_hooks.electrify = actor_electrify;
+    blast_hooks.rand = proj_crt_rand;       /* (createBlast 0x87ca0: which of the 3 explosion sounds; unconnected before: always the first) */
 
     anim_hooks.get_model_orientation = get_orientation;
     anim_hooks.set_model_orientation = set_orientation;
@@ -550,6 +669,7 @@ void game_links_install(void)
     hud_hooks.sfx = sfx_flat;
     film_hooks.sfx = sfx_forced;
     fx_hooks.play_sfx = sparks_sfx;
+    fx_hooks.rand = proj_crt_rand;          /* (ClSparksService 0xbf260: which of the clash's 2 - 3 sounds; before: always the first) */
     fx_hooks.heat_haze = look_add_haze;
     fx_hooks.light_glow = look_add_glow;
     gameobj_hooks.particle = shot_particle;
@@ -565,5 +685,7 @@ void game_links_install(void)
     player_hooks.pfx_attach = hero_pfx_attach;
     player_hooks.pfx_stop = pfx_destroy;
     player_hooks.pfx_alive = hero_pfx_alive;
+    player_hooks.pfx_place = hero_pfx_place;
+    player_hooks.pfx_shift = hero_pfx_shift;
     player_hooks.bone_of_kind = hero_bone;
 }

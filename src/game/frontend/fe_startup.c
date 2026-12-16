@@ -12,7 +12,8 @@
  *     needed the player (full, damaged: its step 2 and messages 0x10e-0x11a), asked about it. The
  *     port's save folder needs nothing, so it goes straight on;
  *   3 the legal page, faded in, shown 5 s (0x174060), faded out;
- *   4 the publisher films ("logos") - only when a saved game exists; then
+ *   4 the publisher films ("logos"; the port adds the PS2 disc's Stormfront Studios logo and title card when they
+ *     are there) - only when a saved game exists; then
  *   5 off to the main menu, or, when no game was ever saved and a pad is in, straight into a new
  *     game's prologue (mission file 0).
  * The developers' SKIP_MAIN_MENU / UNLOCK_ALL / HAVESAVEGAME switches are compiled out of the
@@ -82,7 +83,15 @@ int fe_startup_tick(FeStartup *s, const FeInput *in)                        /* 0
             }
             if (s->step == SU_LOGOS) {
                 s->have_save = savegame_read_all() > 0;
-                if (s->have_save && fe_hooks.play_fmv) fe_hooks.play_fmv("logos");
+                if (s->have_save && fe_hooks.play_fmv) {
+                    fe_hooks.play_fmv("logos");
+                    /* (the port's: the two logo films only the PS2 disc has, which neither console plays - the
+                       developer's, Stormfront Studios, and the title card "Electronic Arts Presents ... a Stormfront
+                       Studios / EA Co-production"; without the PS2 disc they are not there and are skipped. Its third,
+                       NEWLINE, is the New Line Cinema logo already in "logos".) */
+                    fe_hooks.play_fmv("sfslogo");
+                    fe_hooks.play_fmv("titlecrd");
+                }
                 fe_fader_out(&s->fade);
                 s->timer = 0.0f;
                 return 0;

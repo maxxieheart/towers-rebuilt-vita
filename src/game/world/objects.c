@@ -474,7 +474,7 @@ float world_player_position[4];
 static void check_triggers(Obj *o, void *ctx)
 {
     (void)ctx;
-    /* (types 0x11 and 0x16, projectiles and weapons, have their own +0x50: not ported) */
+    /* (types 0x11 and 0x16, projectiles and weapons, have their own +0x50: game_links.c other_trigger_check) */
     if (o->type != OBJT_ACTOR1 && o->type != OBJT_ACTOR2 && o->type != OBJT_ACTOR3 &&
         o->type != OBJT_ACTOR4) {
         if (world_hooks.other_trigger_check) world_hooks.other_trigger_check(o);

@@ -38,6 +38,9 @@ extern int level_free_look;
 /* the drawing's part in it: how far (0 .. 1) the camera gets from the hero towards a place before a wall is in the way */
 extern float (*level_look_reach)(const float from[3], const float to[3]);
 extern GameCamera level_shown;
+/* the death view's film over the game (0xe9200 / 0xe94e0): its strength 0 .. 1 this frame, set by the death cameras each
+   frame and taken (back to -1) by the drawing; -1: none */
+extern float level_death_fx;
 /* a level's loading, step by step: load_mark("what") at the end of each (only the string's address is kept; any more arguments are left
    out), load_marks_log() a line with each step's milliseconds; load_marks_reset() before the first */
 void load_mark(const char *what, ...);

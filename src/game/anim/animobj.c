@@ -12,6 +12,7 @@
 #include "world/inputs.h"
 
 void (*animobj_base_handler)(Obj *o, int type, Msg *m) = gameobj_handle_message;
+int (*animobj_head_target)(struct AnimFigure *f, float out[4]);   /* CActor::getHeadTargetPos 0x81cc0 (game_links.c) */
 
 void animobj_init_fields(Obj *o)
 {
@@ -71,6 +72,7 @@ void animobj_init(Obj *o)
     if (c->fig) {
         c->fig->recoil = o->struck_quat;
         c->fig->head_allowed = (o->flags114 & OBJ_IS_ACTOR) != 0;
+        c->fig->head_target = animobj_head_target;
         c->fig->head_frozen = o->script_controlled;
     }
 }

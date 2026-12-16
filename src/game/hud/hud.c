@@ -2,6 +2,7 @@
  * expression is done the way the x87 does it (in double, stored to float where the Xbox
  * stores), every float-to-int as __ftol (0xff7bc: truncation). */
 #include "hud.h"
+#include "xbe_regions.h"
 #include "hud_internal.h"
 #include "player/player.h"
 #include "world/actor.h"
@@ -61,10 +62,11 @@ static long xbe_offset(const uint8_t *x, size_t len, uint32_t va, uint32_t need)
 int hud_load_layout_xbe(const uint8_t *x, size_t len)
 {
     if (!x || len < 0x200 || memcmp(x, "XBEH", 4) != 0) return 0;
+    xbe_build_detect(x, len);
     int k = 0;
     for (int e = 0; e < HUD_ELEMENTS; e++)
         for (int i = 0; i < el_count[e]; i++, k++) {
-            long o = xbe_offset(x, len, el_template[e] + 0xdcu * (uint32_t)i, 0x34);
+            long o = xbe_offset(x, len, xbe_va(el_template[e]) + 0xdcu * (uint32_t)i, 0x34);
             if (o < 0) return 0;
             for (int f = 0; f < 13; f++) {
                 uint32_t v = (uint32_t)x[o + 4 * f] | (uint32_t)x[o + 4 * f + 1] << 8 |

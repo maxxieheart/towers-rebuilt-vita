@@ -41,6 +41,18 @@ static const struct { const char *name; struct { int id; float at, vol; } c[4]; 
     { "YAR1_1", { { 2466, 8.0f, 1.0f }, { 2352, 8.5f, 1.0f }, { 2477, 8.0f, 1.0f }, { -1, 0, 1 } } },
 };
 
+void bard_film_cues_between(const char *name, float from, float to)
+{
+    for (int i = 0; name && i < (int)(sizeof cues / sizeof cues[0]); i++) {
+        if (strcasecmp(cues[i].name, name)) continue;
+        for (int k = 0; k < 4; k++) {
+            int id = cues[i].c[k].id;
+            float at = cues[i].c[k].at;
+            if (id > 0 && from < at && at <= to && film_hooks.sfx) film_hooks.sfx(id, cues[i].c[k].vol);
+        }
+    }
+}
+
 void bard_film_path(char *out, int size, const char *name)
 {
     int n = snprintf(out, (size_t)size, "video/%s.mp4", name);

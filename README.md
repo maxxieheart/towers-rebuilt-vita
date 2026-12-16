@@ -7,7 +7,7 @@ its own renderer, sound mixer and controls. It is not an emulator, and it is not
 recompilation.
 
 > **No game data and no original code are in this repository.** You need your own, legally
-> owned copy of the game (USA retail). The port reads all pictures, models, levels, sounds,
+> owned copy of the game (Xbox: USA or European retail). The port reads all pictures, models, levels, sounds,
 > videos and texts from files you extract from your own disc. Please don't ask for game files
 > or open issues about where to get them.
 
@@ -17,12 +17,37 @@ comparison tests). It is not a release target.
 ## Download
 
 A ready-made `LOTR.vpk` is on the [Releases page](https://github.com/maxxieheart/towers-rebuilt-vita/releases).
-**Version 1.5** adds Versus, co-op, seven extra heroes, the
-Impossible difficulty, 39 languages, 91 trophies and a manual behind the LiveArea's Manual button;
-**version 1.0** stays on the same page. Installing 1.5 over 1.0 keeps your saves. The download
+**Version 1.8**, the latest, adds an installer that makes the Vita's folder from your disc images,
+support for the European Xbox and PS2 discs, and 16 fixes to things the original does that were
+missing in the port. **Version 1.5** added Versus, co-op, seven extra heroes, the Impossible
+difficulty, 39 languages, 91 trophies and a manual behind the LiveArea's Manual button; it and
+**version 1.0** stay on the same page. Installing a newer version over an older one keeps your saves. The download
 holds only the port's own program, its own bubble and LiveArea pictures, a trophy pack with its
 own icons, and the manual's pages (made without pictures from the game): still no game data. You
-still need your own discs and the steps below, except building:
+still need your own discs.
+
+**The easy way: the installer.** `TowersRebuiltInstaller.exe` on the Releases page makes the whole
+folder for the Vita from your own disc images, with nothing to install or build:
+
+1. Start `TowersRebuiltInstaller.exe` (Windows 10 or 11).
+2. Choose your **Xbox disc image** (USA or European, needed) and, if you have it, your **PS2 disc image** (USA or
+   European, optional: it gives the DualShock's button names and three short films). Choose where to make the
+   folder.
+3. Leave the three boxes ticked: the films (it downloads FFmpeg, the free video converter, if your PC
+   has none, and converts them: about 20 minutes), the 38 other languages (it downloads the
+   community's translations from TooTawersRecomp) and the game itself (it downloads the latest
+   `LOTR.vpk`). Press **Install**.
+4. Open `READ ME - how to copy.txt` in the folder it made: copy `LOTR.vpk` and the folder `lotr` to
+   the Vita with VitaShell and install `LOTR.vpk`. You still need the Vita set-up under *What you need*
+   (the shader compiler, about 4 GB free).
+
+The installer checks that your discs are the right versions, reads the images directly (nothing to
+extract first), puts the European disc's levels together the way the USA disc has them and turns its
+music (kept as WMA there) into the format the game plays, and keeps your files on your PC: the
+folder it makes holds your own game data, so don't share it. (`tools/installer/` holds its source; `python tools/installer/towers_installer.py` runs the same
+with Python.)
+
+**By hand**, without the installer, the steps below, except building:
 
 1. Read *What you need*: your discs, Python 3 and FFmpeg on the PC, and the Vita set-up.
 2. Extract your discs and convert the videos (step 1 below).
@@ -41,8 +66,8 @@ To use the game's own pictures for the bubble and trophies instead, build it you
 
 | Disc | What the port takes from it |
 |---|---|
-| **Xbox**, USA retail | almost everything: levels, menus, sounds, videos, game tables (`Default.xbe`) |
-| **PS2**, USA retail (SLUS-20578) | the button names and pictures (so the screens show the DualShock's buttons, not the Xbox pad's), three short videos only the PS2 disc has, and the levels the Vita test app uses |
+| **Xbox**, USA or European retail (the European disc through the installer) | almost everything: levels, menus, sounds, videos, game tables (`Default.xbe`) |
+| **PS2**, USA retail (SLUS-20578) or European (SLES-51252, through the installer) | the button names and pictures (so the screens show the DualShock's buttons, not the Xbox pad's), three short videos only the PS2 disc has, and the levels the Vita test app uses |
 
 Both are needed with the current tools. The game itself runs with the Xbox disc alone (it
 then shows the Xbox pad's buttons and loading screens), but the install script expects the
@@ -55,9 +80,12 @@ These checksums are what the port expects:
 |---|---|
 | Xbox `Default.xbe` | `ae2d1b5304b3e9572339b693a6a45ad0869bdaeec89aae374b5c14feebbb8d30` |
 | PS2 `SLUS_205.78` | `ab1577b4882e0dc11038a5aa6dd9757c8f7571acbd47305620967be217fb37af` |
+| Xbox `Default.xbe` (European, installer) | `6bcf4cd9f3fa8983b5beea426cd225e0c7e55df5d316ca0a071a3fae3a1003f4` |
+| PS2 `SLES_512.52` (European, installer) | `ff9bedd07fc667d36aba3411544b04eebfdeea297d66ecda300cc14612d57476` |
 
 Images of other regions or revisions will have different executables and will not work. The
-port reads tables at fixed places in both files.
+port reads tables at fixed places in these files (the European ones through the installer, which
+prepares their levels and music).
 
 ### Tools (tested on Windows 11 with MSYS2)
 
@@ -164,6 +192,15 @@ log to `ux0:data/lotr/game-log.txt`.
 
 ## What's new in this port
 
+**In version 1.8**: the installer (`TowersRebuiltInstaller.exe`: the Vita's folder from your disc
+images, nothing to build), the European Xbox and PS2 discs, the PS2 disc's Stormfront Studios logo
+and title card after the opening film, and 16 things the original does that the port had left
+unconnected: the bow's target glow, arrows and weapons setting off triggers, burst arrows setting
+enemies on fire, heads turning to their target, the death view's Eye fading in, wind on the
+particles, varied explosion and clash sounds, the films' timed sounds, the camera after a cut and at
+the end of a timed camera, no shadows under bird flocks, the camera shake's distance, the fight
+camera's limits, the perfect-rating glow, a projectile slot's reset and enemies' paths going round what stands in a room.
+
 **In version 1.5**, from [AJ170's fork](https://github.com/AJ170/towers-rebuilt-vita): Versus
 (with Troll Battle, Find the Shield, Free-for-all and Team Deathmatch, for two to four players),
 co-op for two to four players, seven extra heroes on the character select, the Impossible
@@ -252,15 +289,17 @@ Known problems and gaps:
 
 - **Slowdowns** during large explosions in a few levels (the prologue, Balin's Tomb,
   Amon Hen and one Helm's Deep level). The Vita's graphics chip is the limit there.
-- **Heat haze** is off by default on the Vita (`haze` in `game.txt` turns it on). It caused
-  crashes in the Vita3K emulator.
+- **Heat haze** is on, also on the Vita, where it reuses the last picture shown and is a little
+  softer than on the PC (`no-haze` in `game.txt` turns it off). It caused crashes in the Vita3K
+  emulator.
 - **Reverb** is an approximation. The Xbox's own audio DSP program is not ported; the port
   uses its own reverberator, set from the game's numbers.
 - **Small drawing differences**: see-through characters are drawn solid, held items don't
   shimmer, and the background crowds' ground tint is not finished.
 - A few voice lines are silent because they are missing from the original disc's sound
   banks too.
-- Only the USA releases are supported.
+- Only the USA releases are supported, and the European Xbox disc through the installer (its English
+  texts; the port's own 39 languages cover the rest).
 
 The detailed log is in [RECON.md](RECON.md), and every comparison with the original is
 described in [docs/verification.md](docs/verification.md).
@@ -274,7 +313,7 @@ as `game-log-previous.txt`). Most problems are named there.
 |---|---|
 | The game closes at once, or the screen stays black | The shader compiler `ur0:data/libshacccg.suprx` is missing. Extract it with ShaRKF00D (see *On the Vita*). |
 | The game stops at the start; the log says `no xbox/default.xbe` | The game data is not where the game looks. Check that `ux0:data/lotr/xbox/default.xbe` and `ux0:data/lotr/xbox/Worlds/` exist (step 3), and that `Default.xbe` has the SHA-256 above. |
-| The screens show the Xbox pad's buttons, or the Xbox's loading pictures | The PS2 disc's files are missing from `ux0:data/lotr/` (`SLUS_205.78` and `UI/`). The game works without them. |
+| The screens show the Xbox pad's buttons, or the Xbox's loading pictures | The PS2 disc's files are missing from `ux0:data/lotr/` (`SLUS_205.78` or the European `SLES_512.52`, and `UI/`). The game works without them. |
 | No cut-scenes | The videos were not converted (`out/video`, step 1) or not copied to `ux0:data/lotr/video/`. |
 | No trophies; the log says `trophies: off` | The NoTrpDrm plugin is not installed (reboot after adding it), or the game was built without the trophy pack (`tools/vita_trophies.py`, then build again). |
 | The bubble has no picture, or the LiveArea is empty | The game was built without `tools/vita_livearea.py`. If it was once installed without them, delete the bubble and install the new `LOTR.vpk` fresh: installing over it does not add them. |
@@ -380,7 +419,12 @@ This port stands on the work of many people. Thank you all.
   **[ghidra-emotionengine-reloaded](https://github.com/chaoticgd/ghidra-emotionengine-reloaded)**:
   used to study the original executables.
 - **[FFmpeg](https://ffmpeg.org/)**: converts the game's videos for the Vita
-  (`tools/formats/video.py`).
+  (`tools/formats/video.py`). The installer downloads it from
+  [BtbN's FFmpeg builds](https://github.com/BtbN/FFmpeg-Builds) (GPL) when films are wanted.
+- **[Uncial Antiqua](https://fonts.google.com/specimen/Uncial+Antiqua)** (Brian J. Bonislawsky, Astigmatic) and
+  **[EB Garamond](https://github.com/octaviopardo/EBGaramond12)** (the EB Garamond Project Authors), SIL Open
+  Font License: the installer's lettering (`tools/installer/fonts/`).
+- **[PyInstaller](https://pyinstaller.org/)**: makes the installer one program.
 - **[MSYS2](https://www.msys2.org/)**, **[CMake](https://cmake.org/)**, **Python** with
   **NumPy** and **Pillow**: the build and the tools.
 

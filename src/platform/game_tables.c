@@ -1,5 +1,6 @@
 /* The game's data tables, read from the user's own disc at start-up (game_tables.h). */
 #include "game_tables.h"
+#include "xbe_regions.h"
 #include "platform.h"
 
 #include <string.h>
@@ -91,17 +92,19 @@ static int read32s(const Image *m, uint32_t va, int32_t *out, int n)
 static int pfx_build(const Image *m)
 {
     static uint8_t mem[PFX_HI - PFX_LO];
-    const uint8_t *src = at(m, PFX_LO, PFX_HI - PFX_LO);
+    /* (the build read: its table and its start-up code where they are in it - the code's own addresses are its build's) */
+    const uint32_t lo = xbe_va(PFX_LO), hi = xbe_va(PFX_HI);
+    const uint8_t *src = at(m, lo, PFX_HI - PFX_LO);
     if (!src) return 0;
     memcpy(mem, src, sizeof mem);
     uint32_t reg[8] = { 0 };
     float st[8];
     int sp = 0;
-#define W32(a, v) do { uint32_t a_ = (a); if (a_ >= PFX_LO && a_ + 4 <= PFX_HI) { uint32_t v_ = (v); \
-        memcpy(mem + (a_ - PFX_LO), &v_, 4); } } while (0)
+#define W32(a, v) do { uint32_t a_ = (a); if (a_ >= lo && a_ + 4 <= hi) { uint32_t v_ = (v); \
+        memcpy(mem + (a_ - lo), &v_, 4); } } while (0)
     for (int r = 0; r < 2; r++) {
     uint32_t n = PFX_CODE[r][1] - PFX_CODE[r][0];
-    const uint8_t *code = at(m, PFX_CODE[r][0], n);
+    const uint8_t *code = at(m, xbe_va(PFX_CODE[r][0]), n);
     if (!code) return 0;
     for (uint32_t i = 0; i < n;) {
         const uint8_t *c = code + i;
@@ -116,7 +119,7 @@ static int pfx_build(const Image *m)
             uint32_t a = rd32(c + 2), raw;
             int op = (c[1] >> 3) & 7;
             float f = 0;
-            if (a >= PFX_LO && a + 4 <= PFX_HI) memcpy(&raw, mem + (a - PFX_LO), 4);
+            if (a >= lo && a + 4 <= hi) memcpy(&raw, mem + (a - lo), 4);
             else { const uint8_t *p = at(m, a, 4); raw = p ? rd32(p) : 0; }
             memcpy(&f, &raw, 4);
             if (c[0] == 0xD9 && op == 0) { if (sp < 8) st[sp++] = f; }                        /* FLD */
@@ -185,27 +188,27 @@ static int read_xbox(const Image *m)
     for (int t = 0; t < GT_TEMPLATES; t++)
         for (int i = 0; i < TPL_AT[t].count; i++) {
             int32_t v[12];
-            if (!read32s(m, TPL_AT[t].va + TPL_STRIDE * (uint32_t)i + 4, v, 12)) return 0;
+            if (!read32s(m, xbe_va(TPL_AT[t].va) + TPL_STRIDE * (uint32_t)i + 4, v, 12)) return 0;
             FeTpl *f = &tpl[t][i];
             f->type = v[0]; f->x = v[1]; f->y = v[2]; f->w = v[3]; f->h = v[4]; f->tu = v[5]; f->tv = v[6];
             f->argb = (uint32_t)v[7]; f->shown = v[8]; f->align = v[9]; f->font = v[10]; f->shadow = v[11];
         }
     for (int p = 0; p < LS_PLACES; p++) {
         int32_t v[4];
-        if (!read32s(m, LS_STR_VA + 28u * (uint32_t)p, ls_str[p], 7)) return 0;
-        if (!read32s(m, LS_PIC_VA + 16u * (uint32_t)p, v, 2)) return 0;
+        if (!read32s(m, xbe_va(LS_STR_VA) + 28u * (uint32_t)p, ls_str[p], 7)) return 0;
+        if (!read32s(m, xbe_va(LS_PIC_VA) + 16u * (uint32_t)p, v, 2)) return 0;
         ls_pic[p][0] = v[0]; ls_pic[p][1] = v[1];
     }
-    for (int k = 0; k < 7; k++) if (!read32s(m, BUY_PIC_VA + 28u * (uint32_t)k, buy_pic[k], 6)) return 0;
+    for (int k = 0; k < 7; k++) if (!read32s(m, xbe_va(BUY_PIC_VA) + 28u * (uint32_t)k, buy_pic[k], 6)) return 0;
     for (int k = 0; k < 16; k++) {
-        if (!read32s(m, BUY_COMBO_VA + 36u * (uint32_t)k, buy_combo[k], 7)) return 0;
-        if (!read32s(m, BUY_DEMO_VA + 32u * (uint32_t)k, buy_demo[k], 7)) return 0;
+        if (!read32s(m, xbe_va(BUY_COMBO_VA) + 36u * (uint32_t)k, buy_combo[k], 7)) return 0;
+        if (!read32s(m, xbe_va(BUY_DEMO_VA) + 32u * (uint32_t)k, buy_demo[k], 7)) return 0;
     }
-    if (!read32s(m, LOAD_MAP_VA, load_map, 16)) return 0;
-    if (!read32s(m, HELP_PAGE_VA, help_page[0], 60) || !read32s(m, HELP_LINE_VA, help_line[0], 21)) return 0;
+    if (!read32s(m, xbe_va(LOAD_MAP_VA), load_map, 16)) return 0;
+    if (!read32s(m, xbe_va(HELP_PAGE_VA), help_page[0], 60) || !read32s(m, xbe_va(HELP_LINE_VA), help_line[0], 21)) return 0;
     for (int c = 0; c < GT_PAD_CONFIGS; c++)
-        if (!read32s(m, PAD_MAP_VA + 0x100u * (uint32_t)c, pad_map[c], 64)) return 0;
-    return pfx_build(m) && load_read(m, LOAD_VA, load_xbox, 0);
+        if (!read32s(m, xbe_va(PAD_MAP_VA) + 0x100u * (uint32_t)c, pad_map[c], 64)) return 0;
+    return pfx_build(m) && load_read(m, xbe_va(LOAD_VA), load_xbox, 0);
 }
 
 int gt_load(void)
@@ -216,6 +219,9 @@ int gt_load(void)
     int ok = 0;
     if (d && len > 0x200 && memcmp(d, "XBEH", 4) == 0) {
         Image m = { d, len, 0 };
+        int b = xbe_build_detect(d, len);
+        plat_log(b == XBE_UNKNOWN ? PLAT_LOG_WARN : PLAT_LOG_INFO, "game tables: the %s Xbox program%s", xbe_build_name(b),
+                 b == XBE_UNKNOWN ? " (not the USA or European disc's: read as the USA one)" : "");
         ok = read_xbox(&m);
     }
     if (!ok) {
@@ -237,10 +243,21 @@ int gt_load_ps2(void)
     if (state_ps2) return state_ps2 > 0;
     size_t len = 0;
     uint8_t *d = plat_file_load("SLUS_205.78", &len);
+    /* (or the European PS2 disc's program, SLES_512.52: the table at the same place, its heights 32 lower on the
+       PAL picture's 512 lines - the USA's 448 centred in them) */
+    int pal = 0;
+    if (!d && (d = plat_file_load("SLES_512.52", &len)) != NULL) pal = 1;
     int ok = 0;
     if (d && len > 0x40 && memcmp(d, "\x7f" "ELF", 4) == 0) {
         Image m = { d, len, 1 };
         ok = load_read(&m, LOAD_PS2_VA, load_ps2, 1);
+        for (int s = 0; ok && pal && s < GT_LOAD_SCREENS; s++) {
+            GtLoadScreen *L = &load_ps2[s];
+            L->bg_y -= 32;
+            for (int t = 0; t < L->ntext; t++) L->text[t].y -= 32;
+            for (int q = 0; q < L->npic; q++) L->pic[q].y -= 32;
+        }
+        if (ok) plat_log(PLAT_LOG_INFO, "game tables: the %s PS2 program's loading screens", pal ? "European" : "USA");
     }
     if (!ok) {
         plat_log(PLAT_LOG_WARN, "game tables: %s in the data folder (%s): the PS2 loading screens' layout is "

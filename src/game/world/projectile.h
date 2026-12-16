@@ -126,6 +126,7 @@ extern float proj_spin_scale;   /* Xbox 0x4acf70 */
 extern int proj_player_hittable;    /* Xbox 0x1bb2a4 (1 = shots hit the player) */
 extern uint8_t proj_thrown_damage;  /* Xbox 0x43b191 */
 extern uint32_t proj_crt_seed;      /* the CRT rand() seed (Xbox per-thread data +0x14) */
+int proj_crt_rand(void);            /* the C library's rand (0x10011d) on proj_crt_seed */
 typedef struct { float v[4]; uint8_t b[4]; } ProjShakeParams;   /* +0x13: on */
 extern ProjShakeParams proj_shake_params;   /* ClProjectileManager::smShakeParams (Xbox 0x4acd40) */
 
@@ -182,7 +183,7 @@ typedef struct {
     /* the explosive types' impact (0xda110) */
     void (*particle_stop)(int32_t id);                  /* the flight particle stops (0x8e190 + 0x8e700) */
     void (*rumble_near)(ProjectileObj *p);              /* type 7: the pad shakes near the player (0xd5780) */
-    void (*burst_flash)(float v);                       /* type 0x1a: 0xd9dc0(15) */
+    void (*burst_ignite)(ProjectileObj *p, float radius); /* type 0x1a: 0xd9dc0(15): the living within it catch fire */
     void (*sound2d)(int id);                            /* ClGameSound::playSfx(id, 1, 0, 0, 1, 0) 0xc3640 */
     /* ---- firing */
     /* ClParticleManager::generateParticle(id, pos, dir, time) 0x8e470: the flight particle */

@@ -696,7 +696,7 @@ static void proj_explode(ProjectileObj *p, const CollArg *a, float dt)    /* 0xd
         proj_hooks.particle(0x103, at, dir);
     }
     if (proj_hooks.shake) proj_hooks.shake(p);
-    if (t == 0x1a && proj_hooks.burst_flash) proj_hooks.burst_flash(15.0f);   /* 0xd9dc0 */
+    if (t == 0x1a && proj_hooks.burst_ignite) proj_hooks.burst_ignite(p, 15.0f);   /* 0xd9dc0 */
     if (proj_hooks.sound2d) proj_hooks.sound2d(0x9ad);    /* ClGameSound 0xc3640(id, 1, 0, 0, 1, 0) */
     blast_create(t == 4 ? 9 : 10, at, p->obj.parent);
     memcpy(&blast_throw_params, p->blast_throw, sizeof blast_throw_params);
@@ -711,7 +711,7 @@ int proj_player_hittable = 1;       /* Xbox 0x1bb2a4 (0xd1bf0): 0 = shots pass t
 uint8_t proj_thrown_damage;         /* Xbox 0x43b191: the player's thrown weapons use PERFECT_MULT */
 uint32_t proj_crt_seed = 1;         /* the CRT rand()'s seed (Xbox per-thread data +0x14) */
 
-static int crt_rand(void)           /* _rand 0x10011d */
+int proj_crt_rand(void)             /* _rand 0x10011d (also the explosions' and the sparks' sound picks: game_links.c) */
 {
     proj_crt_seed = proj_crt_seed * 0x343fdu + 0x269ec3u;
     return (int)(proj_crt_seed >> 16 & 0x7fff);
@@ -936,7 +936,7 @@ struck:
                 dmg = dmg + dmg / 4;
             kind = proj_hooks.hit_kind ? proj_hooks.hit_kind() : 5;
         }
-        if (p->rec->fire_chance > 0 && crt_rand() % 100 < p->rec->fire_chance) kind = 7;   /* set alight */
+        if (p->rec->fire_chance > 0 && proj_crt_rand() % 100 < p->rec->fire_chance) kind = 7;   /* set alight */
         if (p->type == 0x18) kind = 0xb;
         msg_struck_by_weapon(o, &p->obj, attacker, pos, dir, dmg, kind, bone, 1);
         if (is_actor(o)) {

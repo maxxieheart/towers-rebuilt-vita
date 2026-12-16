@@ -51,7 +51,8 @@ def run(ff, args):
     env = dict(os.environ)
     env["PATH"] = os.path.dirname(ff) + os.pathsep + env.get("PATH", "")   # MSYS2 DLLs
     r = subprocess.run([ff, "-hide_banner", "-loglevel", "error", "-y"] + args, env=env,
-                       capture_output=True, text=True)
+                       capture_output=True, text=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))   # (no console window from the installer)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[-500:])
 

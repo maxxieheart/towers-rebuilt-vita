@@ -118,12 +118,13 @@ def own_letters(folder, t, name):
     return "" if "?" in out or joined else out
 
 
-def main():
-    out = sys.argv[1]
-    recomp = sys.argv[2] if len(sys.argv) > 2 else ROOT + "/recomp"
-    disc = sys.argv[3] if len(sys.argv) > 3 else ROOT + "/disc"
+def build(out, recomp, disc, names=None, log=print):
+    """the language files into out; recomp: a folder holding twotowers/lang/ (and twotowers/tools/lang/languages.json);
+    disc: a folder holding xbox/ and (optional) ps2/files/ - without the PS2 disc the button-name texts are left out"""
     packs = recomp + "/twotowers/lang"
-    xb, ps = strings(disc + "/xbox/UI/startup.BFF"), strings(disc + "/ps2/files/UI/STARTUP.BFF")
+    xb = strings(disc + "/xbox/UI/startup.BFF")
+    ps2 = disc + "/ps2/files/UI/STARTUP.BFF"
+    ps = strings(ps2) if os.path.isfile(ps2) else {}
     os.makedirs(out, exist_ok=True)
     order = list(ORDER)
     try:
@@ -157,13 +158,19 @@ def main():
             shutil.copyfile(glyphs, "%s/%s.glyphs" % (out, code))
         index.append("%s\t%s\t%s\t%s\t%s" % (code, "rtl" if "rtl=1" in info else "-", VOICE.get(code, "-"),
                                              ENGLISH.get(code, code), name or ENGLISH.get(code, code)))
-        print(code, len(t), "texts")
-    names = ROOT + "/tools/lang/names.glyphs"      # (the names not in Latin letters as pictures: tools/lang_names.py)
+        log("%s %d texts" % (code, len(t)))
+    names = names or ROOT + "/tools/lang/names.glyphs"      # (the names not in Latin letters as pictures: tools/lang_names.py)
     if os.path.isfile(names):
         shutil.copyfile(names, out + "/names.glyphs")
     with open(out + "/index.txt", "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(index) + "\n")
-    print(len(index), "languages")
+    log("%d languages" % len(index))
+    return len(index)
 
 
-main()
+def main():
+    build(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ROOT + "/recomp", sys.argv[3] if len(sys.argv) > 3 else ROOT + "/disc")
+
+
+if __name__ == "__main__":
+    main()

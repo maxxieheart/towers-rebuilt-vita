@@ -47,7 +47,7 @@
  *   level N           tests: straight into mission file N (0-13) with Aragorn after the start-up's
                        first frame, the missions before it counted as done
  *   saves FOLDER      PC: where the saved games go (default: <data folder>/../lotr-saves)
- *   ps2 FOLDER        PC: the PS2 disc's files (SLUS_205.78, UI/STARTUP.BFF, UI/LOADL*.BFF; default
+ *   ps2 FOLDER        PC: the PS2 disc's files (SLUS_205.78 or the European SLES_512.52, UI/STARTUP.BFF, UI/LOADL*.BFF; default
  *                     <data folder>/ps2/files; the Vita has them in the data folder itself)
  *   shots FOLDER      PC: a picture (BMP) of the main menu and of each level 3 s, 12 s and 35 s in
  *                     (and at the first frame with 3 projectiles, a weapon trail, an arrow in a body, a mark on
@@ -97,6 +97,7 @@
 #include "world/sound.h"
 #include "world/music.h"
 #include "bard/bard.h"
+#include "bard/film.h"
 #include "world/object.h"
 #include "world/gamedata.h"
 #include "world/level_heap.h"
@@ -1077,7 +1078,7 @@ static void play_film(const char *name)
     for (unsigned i = 0; i < sizeof full / sizeof *full; i++) if (!strcmp(slash ? slash + 1 : base, full[i])) wide = 0;
     HudSubs subs;
     uint8_t *lines = fe_settings.subtitles ? film_subtitles(name, &subs) : NULL;
-    float at = 0;
+    float at = 0, cue_at = -1.0f;
     uint32_t prev = 0xffffffffu;
 #ifdef __vita__
     { extern int plat_keep_awake; plat_keep_awake = 1; }      /* (a film: nobody touches the buttons) */
@@ -1102,8 +1103,12 @@ static void play_film(const char *name)
                 screen2d_quad(mt, 0, y0, sw, y0 + 480.0f * z, 0, 0, 1, 1, 0xffffffffu, 0);
             } else
                 screen2d_quad(mt, x0, 0, x0 + 640.0f, 480.0f, 0, 0, 1, 1, 0xffffffffu, 0);
+            float t = (float)plat_movie_time_ms() * 0.001f;
+            /* the film's sound effects (the Xbox's table 0x17c730, each played as the film passes its moment;
+               the port's films had none before) */
+            bard_film_cues_between(slash ? slash + 1 : base, cue_at, t);
+            cue_at = t;
             if (lines) {
-                float t = (float)plat_movie_time_ms() * 0.001f;
                 hud_subs_draw(hud_subs_tick(&subs, t, t > at ? t - at : 0.0f), 1);
                 at = t;
             }
@@ -1678,6 +1683,7 @@ static void draw_waiting(int w, int h)
         screen2d_rect(0, 0, screen2d_width(), 480, 0, 0, 0, 255);
         load_screen_draw(&lscr);
         screen2d_end();
+        if (getenv("LOTR_SHOT_WAIT")) save_bmp("loading_picture");   /* (tests: the loading picture) */
     }
 }
 

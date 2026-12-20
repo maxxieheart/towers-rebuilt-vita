@@ -1,7 +1,7 @@
 """The function index: every function in src/ with its file, whether other files can call it, the original's function it
-replaces (Xbox address, its name where the comments give one) and a line on what it does - for docs/wiki/10-function-index.md.
+replaces (Xbox address, its name where the comments give one) and a line on what it does - for docs/wiki/09-function-index.md.
 
-    python tools/function_index.py [out.md]        (default: docs/wiki/10-function-index.md)
+    python tools/function_index.py [out.md]        (default: docs/wiki/09-function-index.md)
     python tools/function_index.py --count         only the numbers
 
 Read from the code itself: a definition starts at the line's start (a return type, the name, its parameters, then "{"
@@ -167,9 +167,9 @@ def write(fs, out):
         by_dir.setdefault(os.path.dirname(f["file"]), {}).setdefault(os.path.basename(f["file"]), []).append(f)
     n_addr = sum(1 for f in fs if f["addr"])
     lines = [
-        "# 10. Function index",
+        "# 9. Function index",
         "",
-        "[Home](README.md) · previous: [Glossary](09-glossary.md) · next: [Hidden content](11-hidden-content.md)",
+        "[Home](README.md) · previous: [Tips and tricks](08-tips-for-future-sessions.md) · next: [Hidden content](10-hidden-content.md)",
         "",
         "Every function in the port's C code (`src/`), folder by folder and file by file, with the original's function it",
         "replaces where the code's comments name it. Made by `python tools/function_index.py` from the code itself: run it",
@@ -202,7 +202,7 @@ def write(fs, out):
                 if f["orig"]:
                     orig += (" " if orig else "") + f["orig"]
                 lines.append("| %s | %s | %s |" % (name, orig, f["what"]))
-    lines += ["", "[Home](README.md) · previous: [Glossary](09-glossary.md) · next: [Hidden content](11-hidden-content.md)", ""]
+    lines += ["", "[Home](README.md) · previous: [Tips and tricks](08-tips-for-future-sessions.md) · next: [Hidden content](10-hidden-content.md)", ""]
     with open(out, "w", encoding="utf-8", newline="\n") as fo:
         fo.write("\n".join(lines))
 
@@ -213,4 +213,4 @@ if __name__ == "__main__":
         print(len(fs), "functions,", sum(1 for f in fs if f["addr"]), "with an Xbox address,",
               sum(1 for f in fs if not f["static"]), "callable from other files")
         sys.exit()
-    write(fs, sys.argv[1] if len(sys.argv) > 1 else ROOT + "/docs/wiki/10-function-index.md")
+    write(fs, sys.argv[1] if len(sys.argv) > 1 else ROOT + "/docs/wiki/09-function-index.md")

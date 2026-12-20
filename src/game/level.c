@@ -192,6 +192,24 @@ static void cam_box_point(Obj *o, int box, float out[3])
     if (box_point(o, box, p)) memcpy(out, p, 12);
 }
 
+/* a cut-scene's camera hands back (0x68d90 -> ClPlayer::onDeactivateBardCamera 0x98470), and (the port's) the camera's
+   sector is taken anew from the floor under it: it was still the one from before the scene, and the drawing walks the
+   portals from it - pieces in front of the camera were left out until a move carried it across an opening (13AMON1,
+   the halflings found: recorded 2, the floor under it 1; holes until the hero walked on) */
+static int bard_left_pending;
+static void bard_left(void)
+{
+    player_on_deactivate_bard_camera();
+    bard_left_pending = 1;          /* (once the camera's hand-back has finished: its end sets the saved module's sector) */
+}
+static void bard_left_sector(void)
+{
+    if (!bard_left_pending || level_camera.trans.active || level_camera.bard) return;
+    bard_left_pending = 0;
+    int s = camera_floor_sector_at(level_camera.pos);
+    if (s >= 0) level_camera.sector = s;
+}
+
 /* ---- the camera's links to the rest (each was unconnected: tools/hook_list.py) ---------------- */
 
 /* a cut to a script camera (0x67d60 -> ClPlayer::cameraHasCut 0x97e10): the stick keeps the heading of before the cut
@@ -319,7 +337,7 @@ void level_connect(void)
     bard_hooks.clock_normal = clk_normal;
     bard_hooks.dev_slow = clk_dev_slow;
     bard_game_connect();
-    camera_hooks.bard_left = player_on_deactivate_bard_camera;
+    camera_hooks.bard_left = bard_left;
     world_hooks.bard_tick = level_bard_tick;
     hud_connect_hooks();            /* (after the camera's: it wraps the hero's death) */
     sound_connect_hooks();
@@ -462,6 +480,7 @@ int level_start(const Bundle *b)
     hud_initialize();   /* ClHud::initialize 0xcf4b0: after initAndLoad, BEFORE the objects (0xf5e50), whose
                          * first triggers set its meters up (keeps the fader) */
     look_level_start();     /* trails, marks, the shiny floor: none yet */
+    bard_left_pending = 0;
     /* parseBFFEntries, its deferred messages, finishParseBFFEntries */
     load_mark("hud");
     if (world_load_level(b) != 0) return -1;
@@ -479,6 +498,11 @@ int level_start(const Bundle *b)
         else weather_level_start(NULL, 0);
         bard_mid_film[0] = 0;
     }
+    /* initAndLoad's last step (0xf2fd3): ClGameConfig::missionInit (0xd2760) unless the mission file is 13 (21ORTH2, the
+       second half of Orthanc, keeps the first's): every hero's level experience, kills and grades back to 0 and the moves
+       to the ones kept. Missing before: each level's experience held all the levels' before it, and the results counted
+       it all again (a friend's Legolas: 227,631 for one level) */
+    if (gcfg_mission_file != 13) gcfg_mission_init();
     msg_handle_deferred();
     /* a checkpoint: the hero as he was there */
     if (!fe_hooks.player_restore) fe_hooks.player_restore = player_restore;
@@ -735,6 +759,7 @@ int level_frame(const LevelPad *pad, float delta_ms)
         survival_tick(dt);
         /* the frame's drawing sets the view up (0xe3060): the field of view the cameras and cinematics want is the one seen */
         if (level_camera.fov_want > 0.0f) level_camera.fov = level_camera.fov_want;
+        bard_left_sector();
         look_round(real_dt);
         if (level_view_from[6] > 0.0f) {
             memcpy(level_shown.pos, level_view_from, 12);

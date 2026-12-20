@@ -427,9 +427,6 @@ static int hero_bone(int kind)                                               /* 
     return b && n ? (int)b[0] : -1;
 }
 static int hero_pfx_alive(int id) { return pfx_of(id) != NULL; }
-/* drawTargetSymbol's light bulb put on its target (0x97e60): the point plus the offset (0x1d710), the particle's object
-   moved there (0x8e190 its object, 0x181c0 SetPosition). Unconnected before: the bulb stayed where it was started, at the
-   player's feet. */
 /* an object's bounding centre (its BoundingInfo, vtable +0x84, +0xe0): getHeadTargetPos for a collision object */
 static void head_bounds_point(Obj *o, float out[4])
 {
@@ -509,6 +506,10 @@ static void hero_pfx_shift(void *obj, const float d[4])
     p->local[0][0] = p->local[1][1] = p->local[2][2] = p->local[3][3] = 1.0f;
     for (int j = 0; j < 3; j++) p->local[3][j] = d[0] * m[j][0] + d[1] * m[j][1] + d[2] * m[j][2];
 }
+
+/* drawTargetSymbol's light bulb put on its target (0x97e60): the point plus the offset (0x1d710), the particle's object
+   moved there (0x8e190 its object, 0x181c0 SetPosition). Unconnected before: the bulb stayed where it was started, at the
+   player's feet. */
 static void hero_pfx_place(int id, const float pos[4], const float off[4])
 {
     PfxObj *p = pfx_of(id);

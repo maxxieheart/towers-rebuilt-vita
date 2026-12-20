@@ -71,9 +71,13 @@ static void carousel(const FeLevelSelect *s, float dt)
         if (fabsf(d) > 1e-4f) {   /* turn the way the choice moved, wrapping round */
             car_angle[i] += s->char_dir ? -step : step;
             float nd = target - car_angle[i];
-            if ((d > 0) != (nd > 0) && fabsf(nd) < step * 2) car_angle[i] = target;
+            int arrived = (d > 0) != (nd > 0) && fabsf(nd) < step * 2;
+            if (arrived) car_angle[i] = target;
             if (car_angle[i] < 0) car_angle[i] += two_pi;
             if (car_angle[i] >= two_pi) car_angle[i] -= two_pi;
+            /* (0x75FA4: the hero who has come to the front greets - his line and his turn, 0x73830. Missing before: after
+               the first hero, turning the ring was silent) */
+            if (arrived && i == s->character) ls_greet((FeLevelSelect *)s);
         }
         float o[3] = { -3.0f * sinf(car_angle[i]), 3.0f * cosf(car_angle[i]), 0 };
         float p[3] = { centre[0] + o[0], centre[1] + o[1], centre[2] };
@@ -1138,8 +1142,13 @@ static void buy_draw(const FeBuy *b)                               /* 0x6E1E0 */
         figures_draw();
     }
     screen2d_shift(page_shift());
-    menu_list(&b->list, 0xa3, 0x9d);
-    menu_list(&b->costs, 0x189, 0x9d);
+    {   /* (0x6E99E: highlightSelection (0xd06d0) of both lists with +0x590, choosing a move - the chosen row light blue,
+           unless greyed out. Missing before: no row was lit) */
+        FeMenu list = b->list, costs = b->costs;
+        list.highlight = costs.highlight = b->in_list;
+        menu_list(&list, 0xa3, 0x9d);
+        menu_list(&costs, 0x189, 0x9d);
+    }
     screen2d_shift(0);
     if (b->dialog >= BUY_DLG_CONFIRM && b->dialog <= BUY_DLG_SAVE)
         dialog_draw(b->dialog_text ? hud_string((uint32_t)b->dialog_text) : NULL, &b->yesno);

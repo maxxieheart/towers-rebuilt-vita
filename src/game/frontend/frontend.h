@@ -270,6 +270,7 @@ void ls_navigate(FeLevelSelect *s, int how);    /* handleNavigation 0x74f70: FE_
 void ls_update_mission(FeLevelSelect *s);   /* updateMissionMenu 0x76440 (the decision part) */
 void ls_char_right(FeLevelSelect *s);       /* 0x76740 */
 void ls_char_left(FeLevelSelect *s);        /* 0x76800 */
+void ls_greet(FeLevelSelect *s);            /* 0x73830: the front hero turns to the player and says his line */
 void fe_levelselect_enter(FeLevelSelect *s, int prev);   /* 0x768c0 */
 int fe_levelselect_tick(FeLevelSelect *s, const FeInput *in);   /* 0x77040 */
 

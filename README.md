@@ -17,9 +17,12 @@ comparison tests). It is not a release target.
 ## Download
 
 A ready-made `LOTR.vpk` is on the [Releases page](https://github.com/maxxieheart/towers-rebuilt-vita/releases).
-**Version 1.8**, the latest, adds an installer that makes the Vita's folder from your disc images,
+**Version 1.9**, the latest, fixes experience adding up across levels, holes in Amon Hen's
+scenery after a cut-scene, the shop's highlighted row and the heroes' greeting on the hero choice.
+**Version 1.8** added an installer that makes the Vita's folder from your disc images,
 support for the European Xbox and PS2 discs, and 16 fixes to things the original does that were
-missing in the port. **Version 1.5** added Versus, co-op, seven extra heroes, the Impossible
+missing in the port (the installer can also make sharper textures from your own copy of the
+GameCube HD pack). **Version 1.5** added Versus, co-op, seven extra heroes, the Impossible
 difficulty, 39 languages, 91 trophies and a manual behind the LiveArea's Manual button; it and
 **version 1.0** stay on the same page. Installing a newer version over an older one keeps your saves. The download
 holds only the port's own program, its own bubble and LiveArea pictures, a trophy pack with its
@@ -195,6 +198,13 @@ has the full table and the game's options. Saves go to `ux0:data/LOTR00002`. Eac
 log to `ux0:data/lotr/game-log.txt`.
 
 ## What's new in this port
+
+**In version 1.9**: each level's experience, kills and grades start from zero again (before, the
+results added up all the levels played so far, so a hero reached the top level after three levels);
+no holes in Amon Hen's scenery after the cut-scene where the halflings are found; the chosen row in
+the shop is lit again; and on the hero choice each hero greets you and turns on coming to the
+front, every time, not only the first. For developers: `tools/function_index.py` lists every
+function in `src/` with the original's function it replaces.
 
 **In version 1.8**: the installer (`TowersRebuiltInstaller.exe`: the Vita's folder from your disc
 images, nothing to build), the European Xbox and PS2 discs, the PS2 disc's Stormfront Studios logo

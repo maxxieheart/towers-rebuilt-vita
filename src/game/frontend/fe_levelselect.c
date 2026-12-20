@@ -250,7 +250,7 @@ void ls_char_left(FeLevelSelect *s)                                         /* 0
     s->char_dir = 0;
 }
 
-static void greet(FeLevelSelect *s)                                         /* 0x73830 */
+void ls_greet(FeLevelSelect *s)                                             /* 0x73830 */
 {
     static const int voice[4] = { 0xaa8, 0xaac, 0xaaa, 0xaa8 };
     if (s->character < 0 || s->character > 3) return;
@@ -456,7 +456,7 @@ int fe_levelselect_tick(FeLevelSelect *s, const FeInput *in)                /* 0
             if (type == LS_TYPE_MISSION) {
                 help(8);
                 s->step = LS_CHARACTER;
-                greet(s);
+                ls_greet(s);
             } else if (type == LS_TYPE_FMV) {
                 if (in->connected) {
                     if (fe_hooks.music_resume) fe_hooks.music_resume();

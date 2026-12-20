@@ -52,7 +52,7 @@ import iso9660  # noqa: E402
 import xbox_adpcm  # noqa: E402
 import xiso  # noqa: E402
 
-VERSION = "1.8"
+VERSION = "1.9"
 XBE_SHA = "ae2d1b5304b3e9572339b693a6a45ad0869bdaeec89aae374b5c14feebbb8d30"     # Default.xbe, USA retail
 XBE_EU_SHA = "6bcf4cd9f3fa8983b5beea426cd225e0c7e55df5d316ca0a071a3fae3a1003f4"  # Default.xbe, Europe (En, Fr, De, Es, It, Nl)
 SLUS_SHA = "ab1577b4882e0dc11038a5aa6dd9757c8f7571acbd47305620967be217fb37af"    # SLUS_205.78, USA retail

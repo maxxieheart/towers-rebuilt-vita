@@ -36,10 +36,12 @@ folder for the Vita from your own disc images, with nothing to install or build:
 2. Choose your **Xbox disc image** (USA or European, needed) and, if you have it, your **PS2 disc image** (USA or
    European, optional: it gives the DualShock's button names and three short films). Choose where to make the
    folder.
-3. Leave the three boxes ticked: the films (it downloads FFmpeg, the free video converter, if your PC
+3. Leave the four boxes ticked: the films (it downloads FFmpeg, the free video converter, if your PC
    has none, and converts them: about 20 minutes), the 38 other languages (it downloads the
-   community's translations from TooTawersRecomp) and the game itself (it downloads the latest
-   `LOTR.vpk`). Optional: if you have your own copy of the GameCube HD Texture Remaster pack
+   community's translations from TooTawersRecomp), the game itself (it downloads the latest
+   `LOTR.vpk`) and the game's pictures (it makes that `LOTR.vpk` your own copy, with pictures from your
+   Xbox disc on the bubble, the LiveArea and the trophies: install it before the game's first start, as
+   the trophy pictures are set then, and keep it to yourself; untick it for the download as it is). Optional: if you have your own copy of the GameCube HD Texture Remaster pack
    (see Credits), choose its folder under **GameCube HD pack** and the **Sharper textures** box ticks
    itself: the installer matches the pack's pictures to the game's textures and makes the 2x and 4x
    sets for the options' *Textures* row (about 25 minutes, about 220 MB more; textures the pack has no

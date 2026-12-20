@@ -29,6 +29,7 @@ import sys
 from xml.sax.saxutils import escape
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI = ROOT + "/disc/xbox/UI"         # the menus' bundles the pictures come from (the installer: the ones it copied)
 COMM_ID = "NPWR97462"           # (made up; not a PSN title's - src/platform/vita/trophy_vita.c uses the same)
 TITLE = "The Towers Rebuilt"
 DETAIL = "The Lord of the Rings: The Two Towers, ported to the PS Vita."
@@ -199,14 +200,20 @@ def pictures():
     from PIL import Image
     import textures
 
+    def bundle(name):
+        for f in os.listdir(UI):
+            if f.lower() == name.lower():
+                return os.path.join(UI, f)
+        raise SystemExit("%s not found in %s" % (name, UI))
+
     def still(name):
         g, h = name.split(".")
         if g == "big":   # a hero's portrait of the shop (UI/upgbig<a g i l>.BFF: Aragorn, Gimli, Isildur, Legolas), at its left
-            for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/UI/upgbig%s.BFF" % h):
+            for lab, a, buf, t in textures.find_textures(bundle("upgbig%s.BFF" % h)):
                 if a.tag == 350 and a.hash == 0:
                     return Image.fromarray(np.frombuffer(bytes(textures.decode(buf, t)), np.uint8).reshape(t["h"], t["w"], 4)).convert("RGB")
             raise SystemExit("portrait %s not found" % name)
-        for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/UI/stills%s.BFF" % g):
+        for lab, a, buf, t in textures.find_textures(bundle("stills%s.BFF" % g)):
             if a.tag == 350 and a.hash == int(h):
                 return Image.fromarray(np.frombuffer(bytes(textures.decode(buf, t)), np.uint8).reshape(t["h"], t["w"], 4)).convert("RGB")
         raise SystemExit("still %s not found" % name)
@@ -222,13 +229,21 @@ def pictures():
         side = im.height
         left = max(0, min(im.width - side, round(cx * im.width - side / 2)))
         out.append(("TROP%03d.PNG" % i, png(im.crop((left, 0, left + side, side)).resize((240, 240), Image.LANCZOS))))
-    for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/UI/mainmenu.BFF"):   # the set: the start screen with its title
+    for lab, a, buf, t in textures.find_textures(bundle("mainmenu.BFF")):   # the set: the start screen with its title
         if a.tag == 350 and a.hash == 0x17:
             im = Image.fromarray(np.frombuffer(bytes(textures.decode(buf, t)), np.uint8).reshape(t["h"], t["w"], 4)).convert("RGB")
             h = round(im.width * 176 / 320)
             top = (im.height - h) // 2
             icon0 = png(im.crop((0, top, im.width, top + h)).resize((320, 176), Image.LANCZOS))
     return [("ICON0.PNG", icon0)] + out
+
+
+def personal():
+    """for the installer: the TRP's bytes with the game's pictures, from the menus in UI"""
+    b = build_trp([("TROPCONF.SFM", sfm(False)), ("TROP.SFM", sfm(True))] + pictures())
+    if not read_trp(b)[3]:
+        raise ValueError("the trophy pack's checksum came out wrong")
+    return b
 
 
 def main():

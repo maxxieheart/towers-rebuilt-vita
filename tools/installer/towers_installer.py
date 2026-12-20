@@ -3,10 +3,13 @@
     towers_installer.exe                      a window: choose the images and a folder, press Install
     python tools/installer/towers_installer.py --xbox <image or folder> [--ps2 <image or folder>] --out <folder>
            [--no-films] [--no-languages] [--no-game] [--ffmpeg <ffmpeg.exe>] [--hd <GameCube HD pack folder>]
+           [--no-pictures] [--vpk <a LOTR.vpk to use instead of downloading it>]
                                                                                (the same without a window)
 
 What it makes, in <folder>:
-    LOTR.vpk                   the game, the latest release from the project's GitHub (install it with VitaShell)
+    LOTR.vpk                   the game, the latest release from the project's GitHub (install it with VitaShell); with the game's
+                                  pictures (the default) your own copy of it: the bubble, the LiveArea and the trophies' pictures
+                                  from the Xbox disc's menus (tools/vita_livearea.py, tools/vita_trophies.py), sharper from the HD pack
     lotr\\                      -> ux0:data/lotr: the Xbox disc's levels, menus, sounds and tables; from the PS2 disc (optional)
                                   the button names and loading pictures of the DualShock; the films as MP4; the other languages
     READ ME - how to copy.txt
@@ -285,9 +288,12 @@ def merge_level(xbw, packed):
 
 class Installer:
     def __init__(self, xbox, ps2, out, films=True, languages=True, game=True, ffmpeg=None, log=print, step=None, bar=None,
-                 hd_pack=None):
+                 hd_pack=None, pictures=True, vpk=None):
         self.xbox_path, self.ps2_path, self.out = xbox, ps2, os.path.abspath(out)
         self.hd_pack = hd_pack
+        self.pictures, self.vpk = pictures, vpk
+        self.hd_P = None            # (the HD pack's index, once made: the pictures take the sharper ones from it)
+        self.personal = False
         self.films, self.languages, self.game, self.ffmpeg = films, languages, game, ffmpeg
         self.log, self.step, self.bar = log, step or (lambda s: log("== " + s)), bar or (lambda f: None)
         self.cancelled = False
@@ -410,8 +416,14 @@ class Installer:
             self.make_hd(lotr, work)
         if self.languages:
             self.make_languages(xb, ps, work, os.path.join(lotr, "lang"))
-        if self.game:
+        if self.vpk:
+            self.step("The game: the LOTR.vpk given")
+            if os.path.abspath(self.vpk) != os.path.abspath(os.path.join(self.out, "LOTR.vpk")):
+                shutil.copyfile(self.vpk, os.path.join(self.out, "LOTR.vpk"))
+        elif self.game:
             self.get_game()
+        if self.pictures:
+            self.make_pictures(lotr, work)
         self.write_readme(ps is not None)
         shutil.rmtree(work, ignore_errors=True)
         self.bar(1)
@@ -546,6 +558,7 @@ class Installer:
         hd_textures.WORLDS = os.path.join(lotr, "xbox", "Worlds")
         levels = hd_textures.levels(["all"])
         P = hd_pack.Pack(pack, idx, texts)
+        self.hd_P = P
         self.step("Sharper textures: matching the pack's pictures to the game's textures")
         for i, lv in enumerate(levels):
             try:
@@ -608,6 +621,51 @@ class Installer:
               lambda got, tot: self.bar(got / tot if tot else 0))
         self.log("LOTR.vpk, version %s." % rel.get("tag_name", "?"))
 
+    # -- your own LOTR.vpk: the game's pictures
+
+    def make_pictures(self, lotr, work):
+        """LOTR.vpk (a zip) with four entries rewritten from the Xbox disc's menus, as the port's private build has them:
+        the bubble (the One Ring), the LiveArea's background (Legolas, Aragorn and Gimli), its start button (the start
+        screen with its title; without the Fellowship's figures, which need the port's character viewer) and the trophy
+        pack (the galleries' film stills and the shop's portraits). Every other entry is copied as it is."""
+        vpk = os.path.join(self.out, "LOTR.vpk")
+        if not os.path.isfile(vpk):
+            self.problems.append("No LOTR.vpk in the folder, so no copy with the game's pictures was made.")
+            return
+        self.step("Your own LOTR.vpk: the game's pictures on the bubble, the LiveArea and the trophies")
+        import io
+        import vita_livearea
+        import vita_trophies
+        ui = os.path.join(lotr, "xbox", "UI")
+        vita_livearea.UI = vita_trophies.UI = ui
+        vita_livearea.pack = self.hd_P
+        vita_livearea.PACK = os.path.join(work, "no-pack", "GLOS69")      # (without the pack: the disc's own pictures)
+        trp = "sce_sys/trophy/%s_00/TROPHY.TRP" % vita_trophies.COMM_ID
+        try:
+            zin = zipfile.ZipFile(vpk)
+        except (zipfile.BadZipFile, OSError):
+            raise Stop("LOTR.vpk is not a .vpk (a zip): download it again.")
+        with zin:
+            names = zin.namelist()
+            if "eboot.bin" not in names or b"LOTR00002" not in zin.read("sce_sys/param.sfo") or trp not in names:
+                raise Stop("LOTR.vpk is not The Towers Rebuilt's (no LOTR00002 game with its trophy pack).")
+            try:
+                new = vita_livearea.personal()
+                self.bar(0.4)
+                new[trp] = vita_trophies.personal()
+            except SystemExit as e:                     # (a picture the menus did not have)
+                raise Stop("The game's pictures could not be made: %s." % e)
+            self.bar(0.8)
+            with zipfile.ZipFile(vpk + ".part", "w") as zout:
+                for info in zin.infolist():
+                    data = new.get(info.filename)
+                    zout.writestr(info, data if data is not None else zin.read(info.filename),
+                                  compress_type=info.compress_type)
+        os.replace(vpk + ".part", vpk)
+        self.personal = True
+        self.bar(1)
+        self.log("LOTR.vpk: your own copy, with the game's pictures%s." % (" (sharper, from the HD pack)" if self.hd_P else ""))
+
     def write_readme(self, have_ps2):
         text = """THE TOWERS REBUILT - for your PS Vita
 =====================================
@@ -629,6 +687,17 @@ COPYING
 5. Start the bubble "The Towers Rebuilt".
 
 Saved games go to ux0:data/LOTR00002. How to play: the project's docs/how-to-play.md and its wiki.
+"""
+        if self.personal:
+            text += """
+YOUR OWN LOTR.vpk
+The LOTR.vpk in this folder is your own copy of the game: the bubble, the screen after tapping it (the LiveArea) and the
+trophies show pictures from your Xbox disc. It holds your game's pictures: keep it to yourself, like the folder.
+- The trophies: install it BEFORE you start the game for the first time. The first start sets up the trophy list on the
+  Vita with the pictures of the VPK installed then, and they cannot be changed afterwards (installing another VPK later
+  does not change them; never delete the trophy folders in ur0:user/00/trophy to try - the Vita then refuses the
+  trophies for good). If you already played with the download, install this one only for the bubble and the LiveArea.
+- The LiveArea: if the bubble was first installed without one, delete the bubble (your saves stay) and install fresh.
 """
         if not have_ps2:
             text += "\n(Made without the PS2 disc: the game shows the Xbox controller's buttons in its texts and pictures.)\n"
@@ -832,6 +901,7 @@ def window():
     xbox, ps2 = tk.StringVar(), tk.StringVar()
     out = tk.StringVar(value=os.path.join(os.path.expanduser("~"), "Desktop", "TowersRebuilt for Vita"))
     films, langs, game = tk.BooleanVar(value=True), tk.BooleanVar(value=True), tk.BooleanVar(value=True)
+    pics = tk.BooleanVar(value=True)
     hd, hd_on = tk.StringVar(), tk.BooleanVar(value=False)
     panel(40, 126, 840, 344, "Your game")
     field_font = tkfont.Font(root, font=F_SMALL)
@@ -957,10 +1027,11 @@ def window():
         var.trace_add("write", paint)
         paint()
 
-    check_row(392, films, "The films", "made into MP4 with FFmpeg (downloaded if needed) - about 20 minutes")
-    check_row(417, langs, "38 more languages", "the community's translations, downloaded")
-    check_row(442, game, "The game itself", "LOTR.vpk, the latest release, downloaded")
-    check_row(467, hd_on, "Sharper textures", "from your GameCube HD pack (chosen above)")
+    check_row(395, films, "The films", "made into MP4 with FFmpeg (downloaded if needed) - about 20 minutes")
+    check_row(414, langs, "38 more languages", "the community's translations, downloaded")
+    check_row(433, game, "The game itself", "LOTR.vpk, the latest release, downloaded")
+    check_row(452, hd_on, "Sharper textures", "from your GameCube HD pack (chosen above)")
+    check_row(471, pics, "The game's pictures", "on the bubble, the LiveArea and the trophies: your own LOTR.vpk")
 
     # -- progress and the log
     status = text(42, 513, "Choose your disc images and a folder, then press Install.", font=F_BODY, fill=TEXT, anchor="w")
@@ -1023,7 +1094,7 @@ def window():
             return
         os.makedirs(out.get(), exist_ok=True)
         inst = Installer(xbox.get(), ps2.get() or None, out.get(), films.get(), langs.get(), game.get(),
-                         log=log, step=step, bar=setbar, hd_pack=hd.get() if hd_on.get() else None)
+                         log=log, step=step, bar=setbar, hd_pack=hd.get() if hd_on.get() else None, pictures=pics.get())
         running["inst"] = inst
         go.set_enabled(False)
         stop.set_enabled(True)
@@ -1074,7 +1145,8 @@ def main():
         print(__doc__)
         sys.exit(2)
     inst = Installer(val("--xbox"), val("--ps2"), val("--out"), "--no-films" not in args, "--no-languages" not in args,
-                     "--no-game" not in args, val("--ffmpeg"), hd_pack=val("--hd"))
+                     "--no-game" not in args, val("--ffmpeg"), hd_pack=val("--hd"), pictures="--no-pictures" not in args,
+                     vpk=val("--vpk"))
     try:
         inst.run()
     except Stop as e:

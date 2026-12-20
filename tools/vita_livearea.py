@@ -11,6 +11,9 @@
 
 Both pictures from the GameCube HD pack (disc/hd-pack/GLOS69, tools/hd_pack.py) when it has them, else the disc's own. The Vita wants PNGs
 of 256 colours.
+
+The installer (tools/installer/towers_installer.py) uses personal(): the same bubble and background, and the start button
+from the start screen's picture alone (no figures: those need the port's character viewer), from the menus it copied.
 """
 import os
 import sys
@@ -23,14 +26,23 @@ sys.path.insert(0, ROOT + "/tools/formats")
 sys.path.insert(0, ROOT + "/tools")
 import textures  # noqa: E402
 
-FIGURES = sys.argv[1]
-OUT = sys.argv[2]
+UI = ROOT + "/disc/xbox/UI"         # the menus' bundles (the installer: the ones it copied)
+PACK = ROOT + "/disc/hd-pack/GLOS69"
+pack = None                         # an hd_pack.Pack to take sharper pictures from (the installer's), else PACK's own index
 # the viewer's list: Aragorn (Weathertop) 0, Legolas 4, Gimli 5, Gandalf the Grey 6, Boromir 8, Frodo 9 - in the Fellowship's order here
 FELLOWSHIP = [9, 6, 0, 4, 5, 8]
 
 
+def bundle(name):
+    """a menu bundle in UI, whatever the case of its name on the disc"""
+    for f in os.listdir(UI):
+        if f.lower() == name.lower():
+            return os.path.join(UI, f)
+    raise SystemExit("%s not found in %s" % (name, UI))
+
+
 def menu_picture(name):
-    for lab, a, buf, t in textures.find_textures(ROOT + "/disc/xbox/UI/mainmenu.BFF"):
+    for lab, a, buf, t in textures.find_textures(bundle("mainmenu.BFF")):
         if a.tag == 350 and a.hash == name:
             return np.frombuffer(bytes(textures.decode(buf, t)), np.uint8).reshape(t["h"], t["w"], 4).copy()
     raise SystemExit("main menu picture %d not found" % name)
@@ -38,11 +50,12 @@ def menu_picture(name):
 
 def sharper(rgba):
     """the HD pack's picture of it, if the pack is there and has it"""
-    pack = ROOT + "/disc/hd-pack/GLOS69"
-    if not os.path.exists(os.path.join(os.path.dirname(pack), "index.npz")):
-        return None
-    import hd_pack
-    P = hd_pack.Pack(pack)
+    P = pack
+    if P is None:
+        if not os.path.exists(os.path.join(os.path.dirname(PACK), "index.npz")):
+            return None
+        import hd_pack
+        P = hd_pack.Pack(PACK)
     i, how = P.find(rgba)
     if i is None:
         return None
@@ -50,11 +63,10 @@ def sharper(rgba):
     return P.picture(i)
 
 
-def png8(im, path, most=400 * 1024):
+def png8(im, path=None, most=400 * 1024):
     """256 colours, at most `most` bytes (softened a little, then fewer colours, only if it is larger). The size is not what kept the
     LiveArea away: an app first installed without one gets none from a later VPK over it - delete the bubble, install fresh"""
     import io
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     rgb = im.convert("RGB")
     for colours, blur in ((256, 0), (256, 0.8), (256, 1.2), (192, 1.2), (160, 1.4), (128, 1.4), (128, 1.8), (96, 1.8), (64, 2.0)):
         b = io.BytesIO()
@@ -62,8 +74,11 @@ def png8(im, path, most=400 * 1024):
                                                                                dither=Image.Dither.FLOYDSTEINBERG).save(b, "PNG", optimize=True)
         if len(b.getvalue()) <= most:
             break
-    open(path, "wb").write(b.getvalue())
-    print(path, im.size, colours, "colours, softened", blur, len(b.getvalue()) // 1024, "KB")
+    if path:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "wb").write(b.getvalue())
+        print(path, im.size, colours, "colours, softened", blur, len(b.getvalue()) // 1024, "KB")
+    return b.getvalue()
 
 
 def icon():
@@ -82,7 +97,7 @@ def icon():
     glow.putalpha(glow.getchannel("A").point(lambda v: v * 0.55))
     bg.alpha_composite(glow)
     bg.alpha_composite(big, ((128 - big.width) // 2, (128 - h) // 2))
-    png8(bg, OUT + "/icon0.png")
+    return bg
 
 
 def background():
@@ -93,8 +108,7 @@ def background():
     big = big.resize((round(big.width * k), round(big.height * k)), Image.LANCZOS)
     top = min(big.height - 500, round(20 * k))          # (their heads near the top: a little off the top, the rest off the bottom)
     left = (big.width - 840) // 2
-    png8(big.crop((left, top, left + 840, top + 500)), OUT + "/livearea/contents/bg.png")
-    return big
+    return big.crop((left, top, left + 840, top + 500))
 
 
 def cut(path):
@@ -111,14 +125,20 @@ def cut(path):
     return im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 
 
-def startup():
-    """the start screen's picture with its title (the main menu bundle's 0x17), the Fellowship three on each side of the title"""
+def startup_title():
+    """the start button's picture: the start screen's picture with its title (the main menu bundle's 0x17), 280 x 158"""
     W, H = 280, 158
     title = Image.fromarray(menu_picture(0x17)).convert("RGBA")
     title = title.resize((W, round(title.height * W / title.width)), Image.LANCZOS)
     top = (title.height - H) // 2
-    base = title.crop((0, top, W, top + H))
-    figs = [cut("%s/%03d.bmp" % (FIGURES, n)) for n in FELLOWSHIP]
+    return title.crop((0, top, W, top + H))
+
+
+def startup(figures):
+    """the start screen's picture with its title, the Fellowship three on each side of the title"""
+    W, H = 280, 158
+    base = startup_title()
+    figs = [cut("%s/%03d.bmp" % (figures, n)) for n in FELLOWSHIP]
     side = 68                                                                   # (the title's letters begin 70 in from each side; they stand over each other)
     tallest = max(f.height for f in figs)
     k = min((H - 40) / tallest, (side + 26) / max(sum(f.width for f in figs[:3]), sum(f.width for f in figs[3:])))
@@ -129,11 +149,11 @@ def startup():
         for f in half:
             base.alpha_composite(f, (round(x), H - 4 - f.height))
             x += f.width + gap
-    png8(base, OUT + "/livearea/contents/startup.png")
+    return base
 
 
-def template():
-    path = OUT + "/livearea/contents/template.xml"
+def template(out):
+    path = out + "/livearea/contents/template.xml"
     with open(path, "w", newline="\n") as f:
         f.write('<?xml version="1.0" encoding="utf-8"?>\n'
                 '<livearea style="a1" format-ver="01.00" content-rev="1">\n'
@@ -143,7 +163,17 @@ def template():
     print(path)
 
 
-icon()
-background()
-startup()
-template()
+def personal():
+    """for the installer: {the VPK's entry: PNG bytes} - the bubble, the LiveArea's background and the start button (the
+    start screen's picture alone), from the menus in UI (and the pack's sharper pictures, if pack is set)"""
+    return {"sce_sys/icon0.png": png8(icon()),
+            "sce_sys/livearea/contents/bg.png": png8(background()),
+            "sce_sys/livearea/contents/startup.png": png8(startup_title())}
+
+
+if __name__ == "__main__":
+    figures, out = sys.argv[1], sys.argv[2]
+    png8(icon(), out + "/icon0.png")
+    png8(background(), out + "/livearea/contents/bg.png")
+    png8(startup(figures), out + "/livearea/contents/startup.png")
+    template(out)

@@ -177,6 +177,7 @@ void screen2d_fan(unsigned tex, const float *xyuv, int n, uint32_t argb)
 
 float screen2d_width(void) { return vw; }
 void screen2d_shift(float dx) { shift = dx; }
+float screen2d_shift_now(void) { return shift; }
 
 void screen2d_end(void)
 {

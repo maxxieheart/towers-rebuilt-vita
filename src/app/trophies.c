@@ -22,6 +22,7 @@ static struct { char k[12]; long v; } cnt[24];
 static struct { char k[10], it[28]; } set[96];
 static int ncnt, nset;
 static int loaded;
+static int unwritten;       /* a count has grown since the file was written */
 
 static void load(void)
 {
@@ -63,7 +64,11 @@ static void keep(void)
     for (int i = 0; i < ncnt; i++) n += snprintf(t + n, sizeof t - (size_t)n, "c %s %ld\n", cnt[i].k, cnt[i].v);
     for (int i = 0; i < nset; i++) n += snprintf(t + n, sizeof t - (size_t)n, "s %s %s\n", set[i].k, set[i].it);
     plat_save_write("TROPHIES.CFG", t, (size_t)n);
+    unwritten = 0;
 }
+/* the counts that have grown: at a round's and a match's end and when the match is left. (Written at every blow before, on the game's
+   own thread: 273 files in one Troll Battle of four, two a second) */
+void trophies_keep(void) { if (unwritten) keep(); }
 
 static void earn(int id)
 {
@@ -83,7 +88,7 @@ static long count_add(const char *key, long n)
         snprintf(cnt[ncnt++].k, sizeof cnt[0].k, "%s", key);
     }
     cnt[i].v += n;
-    keep();
+    unwritten = 1;
     return cnt[i].v;
 }
 
@@ -287,4 +292,5 @@ void trophies_versus(int kind, int who, int a, int b, int c)
     }
     }
     (void)c;
+    if (kind == VSE_ROUND || kind == VSE_MATCH) trophies_keep();
 }

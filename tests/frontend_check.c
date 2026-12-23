@@ -13,6 +13,7 @@
 #include "frontend/frontend.h"
 #include "frontend/cheats.h"
 #include "player/player.h"
+#include "survival.h"
 #include "world/gamedata.h"
 
 #include <stdio.h>
@@ -617,6 +618,26 @@ int main(int argc, char **argv)
     fe_level_end(&pl, &ls0);
     check(films == films_was + 1 && !strcmp(last_film, "amo1_3") && gcfg_respawn_data.v[0] == 0,
           "on to the results: the ending film, the checkpoint cleared");
+
+    /* Survival from the map as the first thing after a game was loaded (mission file 0), and out of it again; then the prologue
+       chosen again on the map and left */
+    gcfg_set_hero(1);
+    gcfg_set_mission_file(0);
+    gcfg_prologue_again = 0;
+    memset(&game_config.saved, 0, sizeof game_config.saved);
+    PlayerAbilities moves = game_config.abilities[0];
+    abil_give(&moves, 10);
+    game_config.abilities[0] = moves;
+    survival_begin(FE_LEVEL_SELECT);
+    pl.next = survival_quit();
+    fe_level_end(&pl, &ls0);
+    check(pl.next == FE_LEVEL_SELECT && !memcmp(game_config.abilities[0].has, moves.has, sizeof moves.has),
+          "Survival left for the map: Aragorn's moves as they were");
+    gcfg_save_aragorn();
+    gcfg_prologue_again = 1;
+    pl.next = FE_LEVEL_SELECT;
+    fe_level_end(&pl, &ls0);
+    check(!memcmp(game_config.abilities[0].has, moves.has, sizeof moves.has), "the prologue left for the map: his moves given back");
 
     printf("%d checks, %d failed\n", checks, failed);
     return failed != 0;

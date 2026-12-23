@@ -66,7 +66,9 @@ void fe_level_end(FePlay *p, const FeLevelStart *s)
 {
     if (p->next == FE_LEVEL_SELECT) {
         gcfg_commit(gcfg_hero(), 0);
-        if (gcfg_mission_file == 0) gcfg_restore_aragorn();
+        /* (only after the prologue chosen again on the map, which put them by. Survival left as the first thing after a game was
+           loaded is here with mission file 0 too: Aragorn's moves were taken from the empty copy, all of them gone) */
+        if (gcfg_mission_file == 0 && gcfg_prologue_again) { gcfg_restore_aragorn(); gcfg_prologue_again = 0; }
     } else if (p->next == FE_END_MISSION && s->outro) {
         if (fe_hooks.play_fmv) fe_hooks.play_fmv(s->outro);
         gcfg_set_fmv_played(s->outro);

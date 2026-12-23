@@ -65,6 +65,9 @@ const char *plat_save_root(void);
 /* Write a whole file so that a crash or power cut leaves the old one or the new one, never
    half of each (written to "<name>.tmp", then put in place). 0 = ok. */
 int   plat_save_write(const char *name, const void *data, size_t bytes);
+/* The same without the game waiting for it, for the small settings files (at most 1 KB; the newest of a name is written): on the Vita
+   a thread of its own - after a quiet while its card took up to 2 s to answer, the game standing still. A failure is logged. */
+void  plat_save_write_later(const char *name, const void *data, size_t bytes);
 /* Read a whole file; NULL if it is not there. Free with plat_free. */
 void *plat_save_read(const char *name, size_t *size_out);
 int   plat_save_delete(const char *name);   /* 0 = gone (or was never there) */

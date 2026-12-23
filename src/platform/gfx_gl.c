@@ -84,10 +84,24 @@ unsigned gfx_gl_texture_rgba(int w, int h, const uint8_t *rgba)
     return tex;
 }
 
+#ifdef __vita__
+/* a compressed texture's level is copied into its memory by a GPU transfer that runs on after the upload returns (vitaGL,
+   gpu_alloc_compressed_texture), and a texture not drawn yet is freed at once when deleted (gpu_free_texture_data: its last
+   frame is "never"). Deleted soon after its upload, the transfer still wrote into memory given to the next texture: the
+   results screen's buttons, uploaded and at once replaced by the round ones (hud_gl put_round_buttons), then the shop's
+   figures - Vita3K went down every time in the first figure's glDeleteTextures. So before a texture is deleted, the
+   transfers since the last wait are waited for (once: nothing to wait for most of the time) */
+static int transfer_pending;
+#endif
+
 void gfx_gl_texture_free(unsigned tex)
 {
     GLuint t = tex;
-    if (t) glDeleteTextures(1, &t);
+    if (!t) return;
+#ifdef __vita__
+    if (transfer_pending) { sceGxmTransferFinish(); transfer_pending = 0; }
+#endif
+    glDeleteTextures(1, &t);
 }
 
 void gfx_gl_draw_quad(unsigned tex, const GfxVertex2D v[4])
@@ -245,6 +259,7 @@ static unsigned upload_xbox(const XbTexture *t, int *compressed)
                  may still be writing into it: the transfers are waited for first. */
             if (m > 0 && (w < 4 || h < 4)) break;
             if (m > 0) { uint64_t w0 = plat_ticks_us(); sceGxmTransferFinish(); tex_wait_us += plat_ticks_us() - w0; }
+            transfer_pending = 1;           /* (gfx_gl_texture_free waits for it) */
 #endif
             GLenum f = t->format == XBFMT_DXT1 ? GL_COMPRESSED_RGBA_S3TC_DXT1_EXT
                      : t->format == XBFMT_DXT3 ? GL_COMPRESSED_RGBA_S3TC_DXT3_EXT : GL_COMPRESSED_RGBA_S3TC_DXT5_EXT;

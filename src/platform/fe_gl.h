@@ -22,7 +22,9 @@
 
 /* The front end's textures: UI/mainmenu.BFF (all screens use its table). The fonts and strings
    come from UI/startup.BFF (hud_gl_load, hud_strings_find). 0 = ok. */
-int  fe_gl_load(const uint8_t *mainmenu_bff, size_t size, int heroes);   /* heroes 0: the 3D heroes when a screen needs them */
+/* heroes 0: the 3D heroes when a screen needs them. mainmenu_bff stays the caller's and must stay in memory until fe_gl_free:
+   the hero choice takes its 3D heroes from it again after the shop's */
+int  fe_gl_load(const uint8_t *mainmenu_bff, size_t size, int heroes);
 void fe_gl_free(void);
 /* fe_hooks.draw: keeps the screen and its state for fe_gl_render. */
 void fe_gl_hook(int screen, const void *state);

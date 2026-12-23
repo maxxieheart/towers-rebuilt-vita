@@ -11,7 +11,8 @@ Aragorn's bones each of theirs follows (`src/platform/guest_maps.inc`), taken fr
 
 https://github.com/Gumpolas/TooTawersRecomp, twotowers/lang: the texts of 38 languages and, for each, the pictures of the letters the game's fonts
 lack (glyphs.bin; the port reads that format, src/platform/hud_gl.c). Not in this repository:
-`tools/lang_files.py` makes the data folder's `lang/` (index.txt, `<code>.txt`, `<code>.glyphs`) out of a copy of theirs. MIT License, "Copyright (c) 2026 The Two Towers Recompiled
+`tools/lang_files.py` makes the data folder's `lang/` (index.txt, `<code>.txt`, `<code>.glyphs`) out of a copy of theirs (the Greek
+letters, empty boxes in theirs, are drawn again there with EB Garamond, SIL Open Font License). MIT License, "Copyright (c) 2026 The Two Towers Recompiled
 contributors", the same terms as below.
 
 MIT License

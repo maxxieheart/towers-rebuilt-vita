@@ -130,7 +130,7 @@ static int prop_seen(const Obj *o)
 /* whole: as the file has it. Not: its damaged model, the pieces it broke into, or its animation (draw_prop_state) */
 static int prop_whole(const Prop *p)
 {
-    return prop_damage_state(p) == 0 && !((p->flags & PROPF_DAMAGED) && p->stage_data[p->mesh_stage]);
+    return prop_damage_state(p) == 0 && !((p->flags & PROPF_DAMAGED) && prop_stage_data(p));
 }
 
 /* the game's say over a placed prop (props_gl placed_hook): hidden by FlipInvisBit or
@@ -724,7 +724,9 @@ static void bolt_begin(const ProjectileObj *p)
     }
 }
 
-static void draw_projectiles(const DrawCtx *c)
+/* the bolts that have just left. Not while pfx_job reads the effects on another core: with all 64 of them running (18HOLE1), a new one
+   ends the oldest, and the job read a pattern that was gone (a crash, or it never came to the end of its list) */
+static void start_bolts(void)
 {
     uint8_t now[PROJ_POOL] = { 0 };
     for (int k = 0; k < proj_manager.nactive; k++) {
@@ -733,9 +735,13 @@ static void draw_projectiles(const DrawCtx *c)
         const ProjectileObj *p = proj_manager.elem[ei].obj;
         if (!p || hero_shot(p) != 1) continue;
         now[ei] = 1;
-        if (!bolt_known[ei] && p->state == PROJ_LAUNCHED && !c->mirror) bolt_begin(p);
+        if (!bolt_known[ei] && p->state == PROJ_LAUNCHED) bolt_begin(p);
     }
-    if (!c->mirror) memcpy(bolt_known, now, sizeof now);
+    memcpy(bolt_known, now, sizeof now);
+}
+
+static void draw_projectiles(const DrawCtx *c)
+{
     for (int k = 0; k < proj_manager.nactive; k++) {
         int ei = proj_manager.active[k];
         if (ei < 0 || ei >= PROJ_POOL) continue;
@@ -1682,6 +1688,10 @@ void level_view_draw(int w, int h, float dt)
         float hp[4] = { world.player->pos.x, world.player->pos.y, world.player->pos.z + 0.5f, 1.0f };
         world_portal_hero_sector = camera_floor_sector_at(hp);
     } else world_portal_hero_sector = -1;
+    {   /* the floor under the camera's sector, walked from too (sectors.c: a cut-scene's camera given a neighbour's sector) */
+        float e4[4] = { eye[0], eye[1], eye[2], 1.0f };
+        world_portal_eye_sector = no_portals ? -1 : camera_floor_sector_at(e4);
+    }
     world_gl_render(&V.gl, eye, yaw, pitch, fov, aspect, zn, zf, V.t);
     V.st.draws = V.gl.draws;
     V.st.decals = V.gl.decals_drawn;
@@ -1701,6 +1711,7 @@ void level_view_draw(int w, int h, float dt)
         uint64_t s0 = plat_ticks_us();
         jobs_finish();
         V.st.ms_shadows += (float)(plat_ticks_us() - s0) / 1000.0f;
+        if (V.have_props) start_bolts();
         view_job.nsys = V.have_pd ? running_systems(view_job.sys) : 0;
         jobs_start(pfx_job, NULL, V.have_pd ? 1 : 0);
     }

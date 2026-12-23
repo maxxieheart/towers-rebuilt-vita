@@ -51,6 +51,36 @@ static const char *LENS_VS =
     "  v_scr = a_scr;\n"
     "}\n";
 
+#ifdef __vita__
+/* The Vita's drops read the picture shown last (weather_gl_draw_lens), and the drop itself is in that picture: read straight
+   through, a drop kept the colours of the moment it fell until it was gone (18HOLE1's intro: black discs before the explosion,
+   orange ones in the dark after it). So where a drop no longer fits what is beside it (each row mirrored at its left and at its
+   right edge; v_scr.z: its width) it is see-through, and has that picture's colours in the next one */
+static const char *LENS_FS =
+    "uniform sampler2D u_tex;\n"
+    "uniform vec2 u_px;\n"
+    "varying vec2 v_uv;\n"
+    "varying vec4 v_scr;\n"
+    "void main()\n"
+    "{\n"
+    "  vec2 q = v_uv * 2.0 - 1.0;\n"
+    "  if (dot(q, q) > 1.0)\n"
+    "    discard;\n"
+    "  float e = sqrt(max(1.0 - q.y * q.y, 0.0));\n"               /* the edge in this row */
+    "  vec2 s = v_scr.xy;\n"
+    "  vec2 l = vec2(s.x - (e + q.x) * v_scr.z - u_px.x, s.y);\n"
+    "  vec2 r = vec2(s.x + (e - q.x) * v_scr.z + u_px.x, s.y);\n"
+    "  vec2 d = vec2(u_px.x, -u_px.y);\n"
+    "  vec3 o = texture2D(u_tex, s).rgb + texture2D(u_tex, s + u_px).rgb + texture2D(u_tex, s - u_px).rgb;\n"
+    "  o = (o + texture2D(u_tex, s + d).rgb + texture2D(u_tex, s - d).rgb) / 5.0;\n"
+    "  vec3 a = texture2D(u_tex, l + d).rgb + texture2D(u_tex, l - d).rgb;\n"
+    "  vec3 b = texture2D(u_tex, r + d).rgb + texture2D(u_tex, r - d).rgb;\n"
+    "  vec3 m = mix(a, b, clamp((e + q.x) / (2.0 * e + 0.001), 0.0, 1.0)) / 2.0;\n"
+    "  vec3 f = abs(o - m);\n"
+    "  float w = 1.0 - smoothstep(0.04, 0.16, max(f.r, max(f.g, f.b)));\n"
+    "  gl_FragColor = vec4(o, v_scr.w * w * 0.85);\n"
+    "}\n";
+#else
 static const char *LENS_FS =
     "uniform sampler2D u_tex;\n"
     "uniform vec2 u_px;\n"
@@ -73,8 +103,9 @@ static const char *LENS_FS =
     "  c = c + texture2D(u_tex, s + vec2(-u_px.x, u_px.y));\n"
     "  gl_FragColor = vec4(c.rgb / 9.0, v_scr.w);\n"
     "}\n";
+#endif
 
-typedef struct { float x, y, u, v, su, sv, z, a; } LV;   /* clip xy, circle uv, screen uv, -, alpha */
+typedef struct { float x, y, u, v, su, sv, z, a; } LV;   /* clip xy, circle uv, screen uv, width, alpha */
 
 #define RAIN_GREY 204               /* 0.8 */
 #define STREAK 0.5f                 /* estimate: one 60 Hz frame of a drop's fall */
@@ -123,6 +154,13 @@ void weather_gl_update(WeatherGL *g, float dt, const float eye[3], const float f
     double P[3] = { eye[0], eye[1], eye[2] }, d[3] = { 0, 0, 0 };
     if (g->have_last)
         for (int k = 0; k < 3; k++) d[k] = P[k] - g->last_eye[k];
+#ifdef __vita__
+    /* the camera at another place at once, or turned round: a cut. No drops from before it, they show the picture shown last */
+    double turn = 0;
+    for (int k = 0; k < 3; k++) turn += (double)g->last_fwd[k] * fwd[k];
+    int cut = g->have_last && (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 16.0 || turn < 0.9);
+    memcpy(g->last_fwd, fwd, sizeof g->last_fwd);
+#endif
     memcpy(g->last_eye, P, sizeof P);
     g->have_last = 1;
     /* snow sway: side = (0, 0, 1) x (3 x the viewing direction) */
@@ -145,6 +183,9 @@ void weather_gl_update(WeatherGL *g, float dt, const float eye[3], const float f
         g->lens.rate = rate;
         g->lens.fz = fwd[2] > 0 ? fwd[2] : 0.0;
         lens_tick(&g->lens, wdt);
+#ifdef __vita__
+        if (cut) g->lens.n = 0;
+#endif
     }
 }
 
@@ -165,7 +206,7 @@ static void lens_quad(void *ctx, int x, int y, int w, int h, double a)
         o->y = o->sv * 2 - 1;
         o->u = (float)CX[i];
         o->v = (float)CY[i];
-        o->z = 0;
+        o->z = w / 128.0f;
         o->a = (float)a;
     }
 }

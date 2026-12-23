@@ -16,6 +16,7 @@ param([string]$Vpk = '', [int]$Seconds = 300, [string]$Keys = '', [string]$KeysA
       [string]$Play = '',   # -Play "<options>": the automatic play-through (autotest.txt "play <options>", tests/playthrough.c)
       [switch]$Game, [string]$GameOpts = 'auto novideo',   # -Game: the game program (src/app/main.c)
       [string[]]$EmuArgs = @(),   # extra Vita3K arguments, e.g. -EmuArgs '-c','<file>.yml','-w' (a settings file for this run only, config.yml untouched)
+      [int]$ShotEvery = 0,   # -Game -ShotDir <folder> -ShotEvery N: also a picture of the window every N seconds from the start-up screens on (t<seconds>.png)
       [switch]$Focus)   # -Focus: Vita3K's window gets the real keyboard focus while -Keys are pressed, then
                         # the window that had it gets it back (SDL in Vita3K ignores keys without it)
 $ErrorActionPreference = 'Stop'
@@ -225,6 +226,8 @@ while (-not $p.HasExited -and $t -lt $Seconds) {
       if (-not (Test-Path "$ShotDir\$name.png")) { Start-Sleep 3; Save-Shot $p "$ShotDir\$name.png" }
     }
   }
+  if ($Game -and $ShotDir -and $ShotEvery -gt 0 -and $haveLog -and ($t % $ShotEvery) -eq 0 -and
+      (Select-String -Path $vlog -Pattern 'START: the start-up' -SimpleMatch -Quiet)) { Save-Shot $p ("$ShotDir\t{0:D4}.png" -f $t) | Out-Null }
   # part 8: one picture per level, two seconds after "LEVEL: showing <file>"
   if ($Auto -and $ShotDir -and $haveLog) {
     $lv = Select-String -Path $vlog -Pattern 'LEVEL: showing (\S+)' | Select-Object -Last 1

@@ -387,8 +387,65 @@ int plat_save_write(const char *name, const void *data, size_t bytes)
     /* sceIoRename does not replace an existing file: the old one goes first. A power cut in
        between leaves the complete .tmp (plat_save_read falls back to it). */
     sceIoRemove(path);
-    if (sceIoRename(tmp, path) < 0) { sceIoRemove(tmp); return -1; }
+    if (sceIoRename(tmp, path) < 0) {
+        SceIoStat st;
+        if (sceIoGetstat(path, &st) >= 0) { sceIoRemove(tmp); return -1; }      /* (the old one would not go: still there, whole) */
+        /* (the old one gone and the new one not renamed: the .tmp stays - it is the only copy, and plat_save_read takes it) */
+        plat_log(PLAT_LOG_WARN, "save: %s could not be renamed; kept as it is", tmp);
+    }
     return 0;
+}
+
+/* ---- saves the game does not wait for (plat_save_write_later) ------------------------------------------------------------
+ * After a quiet while the card took up to two seconds to answer: switching the frame counter on in a level, its FPS.CFG written
+ * there and then, stood the game still for 1.94 s. The small settings files go to a thread of its own; of each name the newest
+ * is written. */
+#define LATER_FILES 4
+static struct { char name[32]; uint8_t data[1024]; size_t n; int want; } later[LATER_FILES];
+static SceUID later_lock = -1, later_wake = -1;
+/* the thread that writes the small settings files; each time it is woken, every name wanted with its newest data */
+static int later_main(SceSize args, void *argp)
+{
+    (void)args; (void)argp;
+    static uint8_t data[1024];
+    char name[32];
+    for (;;) {
+        if (sceKernelWaitSema(later_wake, 1, NULL) < 0) return 0;
+        for (int i = 0; i < LATER_FILES; i++) {
+            size_t n = 0;
+            int go = 0;
+            sceKernelLockMutex(later_lock, 1, NULL);
+            if (later[i].want) { memcpy(name, later[i].name, sizeof name); n = later[i].n; memcpy(data, later[i].data, n); later[i].want = 0; go = 1; }
+            sceKernelUnlockMutex(later_lock, 1);
+            if (go && plat_save_write(name, data, n) != 0) plat_log(PLAT_LOG_WARN, "save: %s could not be written", name);
+        }
+    }
+}
+/* a small settings file written by that thread, the game not waiting (written at once if there is no thread or no room) */
+void plat_save_write_later(const char *name, const void *data, size_t bytes)
+{
+    static int tried;
+    if (!tried) {                   /* (the first time: the thread; without one, written at once) */
+        tried = 1;
+        later_lock = sceKernelCreateMutex("lotr_save_later", 0, 0, NULL);
+        later_wake = later_lock >= 0 ? sceKernelCreateSema("lotr_save_wake", 0, 0, 1000, NULL) : -1;
+        SceUID t = later_wake >= 0 ? sceKernelCreateThread("lotr_save_later", later_main, 0x10000100, 0x4000, 0, 0, NULL) : -1;
+        if (t < 0 || sceKernelStartThread(t, 0, NULL) < 0) later_lock = -1;
+    }
+    int i = 0;
+    if (later_lock >= 0 && bytes <= sizeof later[0].data && strlen(name) < sizeof later[0].name) {
+        sceKernelLockMutex(later_lock, 1, NULL);
+        while (i < LATER_FILES && later[i].name[0] && strcmp(later[i].name, name)) i++;
+        if (i < LATER_FILES) {
+            snprintf(later[i].name, sizeof later[i].name, "%s", name);
+            memcpy(later[i].data, data, bytes);
+            later[i].n = bytes;
+            later[i].want = 1;
+        }
+        sceKernelUnlockMutex(later_lock, 1);
+        if (i < LATER_FILES) { sceKernelSignalSema(later_wake, 1); return; }
+    }
+    if (plat_save_write(name, data, bytes) != 0) plat_log(PLAT_LOG_WARN, "save: %s could not be written", name);
 }
 
 static void *read_whole(const char *path, size_t *size_out)

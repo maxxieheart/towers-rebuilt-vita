@@ -38,6 +38,9 @@ static int read_prop_in(XbProps *P, const uint8_t *a, uint32_t size, uint32_t ha
         pt->vertices = org + base + vo;
         pt->indices = org + base + io;
         pt->nv = nv;
+        /* (the particles' third mesh is blank in every level of the disc, 0xbb throughout: its indices point 1.5 MB past its vertices,
+           where a PC's graphics chip draws nothing and the Vita's reads memory that may not be there) */
+        for (uint32_t k = 0; k < ni; k++) if ((uint32_t)(pt->indices[2 * k] | pt->indices[2 * k + 1] << 8) >= nv) { ni = 0; break; }
         pt->ni = ni;
         pr->vertices += nv;
         pr->indices += ni;

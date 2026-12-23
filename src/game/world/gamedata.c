@@ -146,6 +146,8 @@ int savegame_delete(int slot)
 static int64_t sg_complete(int m, int hero) { return 0x49 + (int64_t)m + (int64_t)hero * 15; }      /* 0xd0cf0 / 0xd0d70 */
 static int64_t sg_score(int m, int hero) { return 0x1c + ((int64_t)hero * 15 + m) * 8; }            /* 0xd0da0 / 0xd0dc0 (+4: 0xd0df0 / 0xd0e10) */
 static int64_t sg_ability(int a, int hero) { return 0x24c + (int64_t)hero * 0x28 + a; }            /* 0xd0e40 / 0xd0e60 */
+/* (the port's: the difficulty + 1, in the first byte after the Xbox's last field; 0 in a game saved before: then as it is) */
+#define SG_DIFFICULTY 0x31d
 
 /* ---- ClGameConfig ------------------------------------------------------------------------ */
 
@@ -240,6 +242,8 @@ void gcfg_load_slot(int slot)                                                /* 
         s->pre_mission_level = sg_rd32(slot, SG_LEVEL + 4 * h);
         s->max_experience = sg_rd32(slot, SG_MAX_EXP + 4 * h);
     }
+    const uint8_t d = sg_rd8(slot, SG_DIFFICULTY);
+    if (d >= 1 && d <= 3) g->difficulty = (uint8_t)(d - 1);
 }
 
 void gcfg_save_slot(int slot)                                                /* 0xd2130 */
@@ -264,6 +268,7 @@ void gcfg_save_slot(int slot)                                                /* 
         sg_wr32(slot, SG_PROJECTILES + 4 * h, g->num_projectiles[h - 1]);
         sg_wr32(slot, SG_MAX_EXP + 4 * h, s->max_experience);
     }
+    sg_wr8(slot, SG_DIFFICULTY, (uint8_t)(g->difficulty + 1));
     heroes_save_end(extra);
 }
 

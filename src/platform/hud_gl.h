@@ -120,6 +120,15 @@ void hud_gl_texture_size(int n, int *w, int *h);
    than 4:3 (screen2d_width() > 640) the left third of the layout stays left, the right third goes
    to the right edge and the middle to the middle (the port's choice; the Xbox drew 640 x 480). */
 void hud_gl_draw(const HudSprite *s, int n);
+/* The page's x on a screen k times as wide as 640 (screen2d_width() = 640 k): the same over the hero's face at the left, then wider
+   and wider, then evenly wider to the screen's edge. */
+float hud_gl_wide_x(float x, float k);
+/* The same records over such a screen (fe_gl.c's shop and results, on request: as little looking stretched as can be): the first
+   one, the page's picture, stretched as hud_gl_wide_x; the others in their own size, each moved where the stretched picture has the
+   page's x it goes with - with[i] > 0: that x (the same for the records of one piece, which so stay together as on the page), 0: its
+   own middle or its text's edge, -1: stretched as the picture (what lies on what it shows). The "help" button stays in the middle
+   of the screen. bottom: the page's last line in view (the help goes up into it). */
+void hud_gl_draw_wide(const HudSprite *s, int n, float k, const int16_t *with, int bottom);
 /* 1: the whole 640 x 480 layout in the middle of a wider screen instead (the front end's screens:
    their full-screen pictures keep the pieces on them in place). */
 void hud_gl_centre_all(int on);
@@ -175,6 +184,8 @@ uint32_t hud_subs_key(const char *stream);
 const uint16_t *hud_subs_tick(HudSubs *S, float t, float dt);
 /* Draw a line (inside screen2d_begin / _end); type 0 / 1 cut-scene and FMV, 2 voice-over. */
 void hud_subs_draw(const uint16_t *text, int type);
+/* The same in the part of the screen from x left, width across (a film in the 4:3 frame between bars: in its picture). */
+void hud_subs_draw_in(const uint16_t *text, int type, float left, float width);
 
 /* The game's strings: startup's string database (tag 900, name 0) in a loaded bundle (kept alive
    by the caller). hud_string: the UTF-16 text of an id, or NULL. */

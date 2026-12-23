@@ -55,7 +55,7 @@ import iso9660  # noqa: E402
 import xbox_adpcm  # noqa: E402
 import xiso  # noqa: E402
 
-VERSION = "1.9"
+VERSION = "2.0"
 XBE_SHA = "ae2d1b5304b3e9572339b693a6a45ad0869bdaeec89aae374b5c14feebbb8d30"     # Default.xbe, USA retail
 XBE_EU_SHA = "6bcf4cd9f3fa8983b5beea426cd225e0c7e55df5d316ca0a071a3fae3a1003f4"  # Default.xbe, Europe (En, Fr, De, Es, It, Nl)
 SLUS_SHA = "ab1577b4882e0dc11038a5aa6dd9757c8f7571acbd47305620967be217fb37af"    # SLUS_205.78, USA retail
@@ -156,6 +156,8 @@ class Disc:
                 left = length
                 while left:
                     chunk = f.read(min(left, 1 << 20))
+                    if not chunk:                         # (it went round here for ever: "checking..." and no way out)
+                        raise Stop("The disc image ends early: %s is damaged or incomplete." % os.path.basename(self.path))
                     h.update(chunk)
                     left -= len(chunk)
         return h.hexdigest()
@@ -210,6 +212,8 @@ def fetch(url, dst=None, progress=None):
                     got += len(chunk)
                     if progress:
                         progress(got, total)
+            if got < total:                               # (a connection that ends early is no error to urllib: half a LOTR.vpk)
+                raise Stop("The download broke off after %.1f of %.1f MB: %s. Please try again." % (got / 1e6, total / 1e6, url.split("/")[-1]))
             os.replace(dst + ".part", dst)
             return dst
     except urllib.error.HTTPError as e:
@@ -513,15 +517,18 @@ class Installer:
                 continue
             src = os.path.join(work, "fmv", base)
             disc.copy(name, src)
+            part = dst[:-4] + ".part.mp4"                  # (its own name only when whole: half a film was taken for done the next time)
             try:
-                video.convert(ff, src, dst)
+                video.convert(ff, src, part)
+                os.replace(part, dst)
                 self.log("%s (%.0f MB)" % (base[:-4].lower(), os.path.getsize(dst) / 1e6))
             except Exception as e:                         # (one film less is no reason to stop)
                 self.problems.append("film %s could not be converted: %s" % (base, str(e).strip()[:200]))
                 self.log("film %s: not converted" % base)
             finally:
-                if os.path.isfile(src):
-                    os.remove(src)
+                for left in (src, part):
+                    if os.path.isfile(left):
+                        os.remove(left)
         self.bar(1)
 
     # -- languages
@@ -602,7 +609,10 @@ class Installer:
             ps.copy("UI/STARTUP.BFF", os.path.join(disc, "ps2", "files", "UI", "STARTUP.BFF"))
         self.step("Making the language files")
         os.makedirs(out, exist_ok=True)
-        n = lang_files.build(out, recomp, disc, NAMES_GLYPHS, log=lambda s: None)
+        def warned(s):                                     # (its warnings go into the notes at the end; the rest is quiet)
+            if s.startswith("warning: "):
+                self.problems.append(s[9:])
+        n = lang_files.build(out, recomp, disc, NAMES_GLYPHS, log=warned, font=os.path.join(FONTS, "EBGaramond.ttf"))
         self.log("%d languages beside English." % n)
         self.bar(1)
 

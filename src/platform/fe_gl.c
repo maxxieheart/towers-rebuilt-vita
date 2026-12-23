@@ -39,13 +39,21 @@ void fe_gl_particle(int id, int x, int y);
 void fe_gl_particle_on(int id, int on);
 static float scr_dt;
 
-/* the 3D figures of a bundle file, if not those already loaded */
+static const uint8_t *fe_bundle;        /* the main menu's bundle, as fe_gl_load had it (the caller keeps it until fe_gl_free) */
+static size_t fe_bundle_size;
+/* the 3D figures of a bundle file, if not those already loaded. The main menu's (1) from the bundle in memory: read from the card
+   again it was 11 MB, 1.2 s on the Vita (the hero choice after the shop) */
 static void figures_from(int which, const char *rel, int show_only)
 {
     if (fe3d_from != which) {
-        size_t n = 0;
-        uint8_t *d = plat_file_load(rel, &n);
-        if (d) { fe3d_load(d, n); pfx_from(which, d, n); plat_free(d); }
+        if (which == 1 && fe_bundle) {
+            fe3d_load(fe_bundle, fe_bundle_size);
+            pfx_from(which, fe_bundle, fe_bundle_size);
+        } else {
+            size_t n = 0;
+            uint8_t *d = plat_file_load(rel, &n);
+            if (d) { fe3d_load(d, n); pfx_from(which, d, n); plat_free(d); }
+        }
         fe3d_from = which;
     }
     for (int k = 0; k < fe3d_count(); k++) fe3d_show(k, show_only < 0 || k == show_only);
@@ -143,10 +151,18 @@ static void hero_labels(const FeLevelSelect *s)
 static int view_y, view_h, view_left;    /* view_left: the page at the left edge, all of the strip at the right */
 static int view_stretch;                /* the page stretched across the screen (the map, as requested) */
 static int view_x, view_w;              /* (stretched: the page's place across; else 0 and the whole width) */
+static int view_natural;                /* (view_wide) the records drawn in the screen's own units, each in its own size */
 static float page_shift(void) { return view_left ? 0.0f : (screen2d_width() - 640.0f) * 0.5f; }
 static int wide(void) { return scr_w * 3 > scr_h * 4 + 8; }
 static void view_2d(void)               /* (back to the records after something in 3D) */
 {
+    if (view_natural) {                 /* (view_wide: the screen's own units, 640 x the stretch across; nothing moved by hud_gl) */
+        glViewport(0, view_y, scr_w, view_h);
+        screen2d_begin(scr_w, view_h);
+        hud_gl_centre_all(1);
+        hud_gl_shift_all(0);
+        return;
+    }
     glViewport(view_stretch ? view_x : 0, view_y, view_stretch ? view_w : scr_w, view_h ? view_h : scr_h);
     screen2d_begin(view_stretch ? (view_h ? view_h : scr_h) * 4 / 3 : scr_w, view_h ? view_h : scr_h);
     hud_gl_centre_all(1);
@@ -178,6 +194,41 @@ static void view_page(int stretch)
     view_left = 0;
     view_2d();
 }
+/* (on request) a page across the whole screen, its lines as view_begin's: the shop and the results, their right side - the score,
+   Continue - at the screen's right edge, as on the Xbox's 4:3 picture (put at the left unstretched, they ended four fifths across, the
+   strip beside them filled with their picture mirrored). As little as can be looks stretched (wide_draw): the page's picture natural
+   over the hero's face and widened gradually beyond it, every record in its own size where an evenly stretched page has it; the 3D
+   hero (figures_draw) and the effects (pfx_draw) placed as on that page */
+static void view_wide(int lines, int top)
+{
+    if (!wide()) return;
+    view_h = scr_h * 480 / lines;
+    if (view_h * 4 / 3 > scr_w) view_h = scr_w * 3 / 4;
+    view_y = scr_h - view_h + top * view_h / 480;
+    view_stretch = 1;
+    view_w = scr_w;
+    view_x = 0;
+    view_left = 0;
+    view_natural = 1;
+    view_2d();
+}
+/* a screen's records, on view_wide's page as hud_gl_draw_wide has them (with = the page's x each goes with) or else as they are */
+static void wide_draw(const HudSprite *r, int n, const int16_t *with)
+{
+    if (view_natural) hud_gl_draw_wide(r, n, screen2d_width() / 640.0f, with, scr_h * 480 / view_h);
+    else hud_gl_draw(r, n);
+}
+/* view_wide(448, ...)'s k (its 2D layer's width / 640) for this screen, also before it is drawn (the effects) */
+static float wide_k(void)
+{
+    int sw = scr_w, sh = scr_h;
+    if (sw <= 0 || sh <= 0) plat_video_drawable_size(&sw, &sh);      /* (no screen drawn yet: the one to come) */
+    if (sw <= 0 || sh <= 0 || sw * 3 <= sh * 4 + 8) return 1.0f;        /* (as wide()) */
+    int vh = sh * 480 / 448;
+    if (vh * 4 / 3 > sw) vh = sw * 3 / 4;
+    const float w = (float)sw * 480.0f / (float)vh;
+    return w > 640.0f ? w / 640.0f : 1.0f;
+}
 /* a figure's x (of the 4:3 middle they are drawn in, 640 across) on the page: the same unless the page is stretched wider than they are */
 static float figure_x(float sx)
 {
@@ -190,17 +241,31 @@ static void view_end(void)
 {
     if (!view_h) return;
     screen2d_end();
-    view_h = view_y = view_left = view_stretch = view_x = view_w = 0;
+    view_h = view_y = view_left = view_stretch = view_x = view_w = view_natural = 0;
     hud_gl_shift_all(-10000.0f);
     hud_gl_fill_sides(0, 0, 480);
     view_2d();
 }
 
+static float figure_at = 320.0f;        /* the page's point across the figures stand about (the shop's hero: 514) */
+static float figure_with;               /* (view_wide) the page's x they go with (the shop's: its move's frames and buttons), 0 their own */
 /* the figures between the screen's records and what comes over them (0xCA930's place) */
 static void figures_draw(void)
 {
+    const float sw = screen2d_width();
     screen2d_end();
-    fe3d_draw(view_left ? view_h * 4 / 3 : scr_w, view_h ? view_h : scr_h, view_y, scr_dt);
+    const int vh = view_h ? view_h : scr_h, vw = vh * 4 / 3;
+    int w = view_left ? vw : scr_w;
+    if (view_stretch && view_w) {       /* (stretched page: the figures not, their point where the page shows it) */
+        float at = (float)view_x + figure_at * (float)view_w / 640.0f;
+        if (view_natural) {             /* (view_wide: where the stretched picture has the point, with what they go with) */
+            const float a = figure_with > 0.0f ? figure_with : figure_at;
+            at = (figure_at + hud_gl_wide_x(a, sw / 640.0f) - a) * (float)scr_w / sw;
+        }
+        const float x0 = at - figure_at * (float)vw / 640.0f;
+        w = (int)(2.0f * x0 + (float)vw + 0.5f);
+    }
+    fe3d_draw(w, vh, view_y, scr_dt);
     view_2d();
 }                                   /* the credits (below): lines, -1 not built */
 static int stl_gallery = -1;                                /* the gallery whose pictures are loaded (below) */
@@ -211,6 +276,8 @@ static int ls_entered = 1;      /* the map (re-)entered: its markers and unlock 
 int fe_gl_load(const uint8_t *d, size_t n, int heroes)
 {
     hud_string_rename = guest_rename;
+    fe_bundle = d;
+    fe_bundle_size = n;
     int got = hud_gl_load_fe(d, n);
     fe_loaded = got > 0;
     /* the 3D heroes of the same bundle now (loading them at the hero choice stalled a few frames); not for the pause menu's
@@ -229,6 +296,11 @@ void fe_gl_free(void)
     fe3d_free();
     fe3d_from = 0;
     pfx_unload();   /* (a level re-initialises the game's one particle machine with its own asset) */
+    /* the last screen drawn forgotten: drawn again in the first frame of the next menu (before its own tick), the hero choice before
+       a level loaded its figures - the pause menu's Options waited 1.2 s on the Vita */
+    cur_state = NULL;
+    fe_bundle = NULL;
+    fe_bundle_size = 0;
     buy_hero = -1;
     opt_loaded = 0; sl_loaded = 0; sl_ready = -1; res_loaded = 0; res_ready = 0; stl_gallery = -1;
     fe_loaded = 0;
@@ -305,16 +377,16 @@ static void mm_setup(void)                                                  /* 0
     mm_imp.wtext = ascii16(imp, 24, "Impossible");
     mm_imp.x += fe_mm_difficulty_x[3] - was[2];
     for (int i = 0; i < 3; i++) mm[5 + i].x += fe_mm_difficulty_x[i] - was[i];
-    static uint16_t vs[8], co[8];
+    static uint16_t vs[32], co[32];      /* (room for every language: Cooperativo, Vastakkain) */
     /* six rows in the room of the Xbox's four (28 apart from the first): 21 apart, from 14 higher */
     for (int i = 1; i < 4; i++) mm[8 + i].y = mm[8].y - 14 + i * FE_MM_ROW;
     mm[8].y -= 14;
     mm_vs = mm[11];
     mm_vs.y = mm[8].y + 4 * FE_MM_ROW;
-    mm_vs.wtext = ascii16(vs, 8, "Versus");
+    mm_vs.wtext = ascii16(vs, 32, "Versus");
     mm_co = mm[11];
     mm_co.y = mm[8].y + 5 * FE_MM_ROW;
-    mm_co.wtext = ascii16(co, 8, "Co-op");
+    mm_co.wtext = ascii16(co, 32, "Co-op");
     mm_ready = 1;
 }
 
@@ -430,6 +502,16 @@ static void mm_languages(const FeMainMenu *m)
     hud_gl_draw(r, n);
 }
 
+/* a row's choice between its arrows; the right one goes further out for a longer text */
+static void arrows_draw(int font, const uint16_t *text, float y, uint32_t c)
+{
+    uint16_t t[4];
+    const float w = hud_gl_text_width_w(font, text), room = w > 180 ? w : 180;
+    hud_gl_text_box(font, ascii16(t, 4, "<"), 330, y, 20, 26, 0, 0, 0, c);
+    hud_gl_text_box(font, text, 350, y, room, 26, 0, 0, 0, c);
+    hud_gl_text_box(font, ascii16(t, 4, ">"), 350 + room, y, 20, 26, 0, 0, 0, c);
+}
+
 /* the port's Versus set-up, laid out as TooTawersRecomp's: the title, Start Match, then each row's name, and its choice
    between arrows */
 static void mm_versus(const FeMainMenu *m)
@@ -450,12 +532,12 @@ static void mm_versus(const FeMainMenu *m)
     const uint16_t *choice[VS_ROWS] = { NULL, NULL, n1, n2, n3, n4,
                                         hud_string((uint32_t)gt_ls_strings(fe_versus.arena)[2]), ascii16(first, 16, n),
                                         ascii16(who, 16, p2[fe_versus.p2 % 3]), ascii16(who3, 16, p2[fe_versus.p3 % 3]), ascii16(who4, 16, p2[fe_versus.p4 % 3]) };
-    uint16_t mode[24];
+    uint16_t mode[48];
     static const char *const modes[FE_VS_MODES] = { "Deathmatch", "Troll Battle", "Team Deathmatch", "Free-for-all", "Free-for-all", "Troll Battle", "Find the Shield" };
-    choice[VS_ROW_MODE] = ascii16(mode, 24, modes[fe_versus.mode % FE_VS_MODES]);
+    choice[VS_ROW_MODE] = ascii16(mode, 48, modes[fe_versus.mode % FE_VS_MODES]);
     if (fe_versus.mode != 0 && fe_versus.mode != 2 && fe_versus.mode != 6) {      /* (how many: after the word) */
         int k = 0;
-        while (mode[k] && k < 19) k++;
+        while (mode[k] && k < 43) k++;
         mode[k++] = ' '; mode[k++] = '('; mode[k++] = (uint16_t)('0' + FE_VS_HEROES(fe_versus.mode)); mode[k++] = ')'; mode[k] = 0;
     }
     const int big = mm[8].font, small = mm[3].font;
@@ -467,9 +549,7 @@ static void mm_versus(const FeMainMenu *m)
         float y = (float)FE_VS_ROW_Y(r);
         if (r == VS_ROW_START) { hud_gl_text_box(big, ascii16(t, 48, name[r]), mid - 200, y, 400, 30, 0, 0, 0, r == m->vs_row ? 0xff9fd2f0u : 0xff707880u); continue; }
         hud_gl_text_box(small, ascii16(t, 48, name[r]), 110, y, 200, 26, 1, 0, 0, c);
-        hud_gl_text_box(small, ascii16(t, 48, "<"), 330, y, 20, 26, 0, 0, 0, c);
-        hud_gl_text_box(small, choice[r], 350, y, 180, 26, 0, 0, 0, c);
-        hud_gl_text_box(small, ascii16(t, 48, ">"), 530, y, 20, 26, 0, 0, 0, c);
+        arrows_draw(small, choice[r], y, c);
     }
 }
 
@@ -496,9 +576,7 @@ static void mm_coop(const FeMainMenu *m)
         float y = (float)FE_CO_ROW_Y(r);
         if (r < CO_ROW_PLAYERS) { hud_gl_text_box(big, ascii16(t, 48, name[r]), mid - 200, y, 400, 30, 0, 0, 0, r == m->vs_row ? 0xff9fd2f0u : 0xff707880u); continue; }
         hud_gl_text_box(small, ascii16(t, 48, name[r]), 110, y, 200, 26, 1, 0, 0, c);
-        hud_gl_text_box(small, ascii16(t, 48, "<"), 330, y, 20, 26, 0, 0, 0, c);
-        hud_gl_text_box(small, ascii16(t, 48, choice[r]), 350, y, 180, 26, 0, 0, 0, c);
-        hud_gl_text_box(small, ascii16(t, 48, ">"), 530, y, 20, 26, 0, 0, 0, c);
+        arrows_draw(small, ascii16(t, 48, choice[r]), y, c);
     }
 }
 
@@ -995,6 +1073,13 @@ static void ls_draw(const FeLevelSelect *s)                        /* 0x76EF0 */
 /* ---- the shop (ClGameModeBuy) ---------------------------------------------------------------- */
 
 static HudSprite buy[29];
+/* (view_wide) the page's x each record goes with on the stretched page (hud_gl_draw_wide): one x for the records of one piece, which
+   so stay together as the page has them */
+static const int16_t buy_with[29] = {
+    0, 537, 327, 0, 0,                          /* the picture, the move's picture (with the hero), the level, help */
+    346, 346, 346, 346, 346, 346,               /* the tabs and their light */
+    532, 90, 532, 90, 608, 327, 608, 0,         /* Continue, Replay, the points, "level", the move's words */
+    537, 537, 537, 537, 537, 537, 537, 537, 537, 537 };   /* the move's frames, buttons and their words, with the hero */
 
 static uint16_t buy_points_text[64];      /* record 17's own text: "<points> <string 5>" */
 
@@ -1110,10 +1195,13 @@ static void buy_draw(const FeBuy *b)                               /* 0x6E1E0 */
     int hero = gcfg_hero();
     if (hero != buy_hero || (b->in_play != 0) != buy_play) { buy_load(hero, b->in_play != 0); buy_setup(b); }
     buy_update(b);
-    hud_gl_draw(buy, 29);
+    wide_draw(buy, 29, buy_with);
     if (!b->in_play && heroes_playing() >= 0) {      /* an extra hero: himself, standing, where the hero shows the moves */
         const int h = (int)((float)scr_h * 0.5f), w = h * 13 / 10;
-        const float mid = (514.0f + page_shift()) * (float)scr_h / 448.0f;      /* (the page's point 514, as the hero's) */
+        const float sw = screen2d_width();
+        const float mid = view_natural ? (514.0f + hud_gl_wide_x(537.0f, sw / 640.0f) - 537.0f) * (float)scr_w / sw   /* (as the hero's) */
+                        : view_stretch && view_w ? (float)view_x + 514.0f * (float)view_w / 640.0f      /* (the page's point 514, as the hero's) */
+                                                 : (514.0f + page_shift()) * (float)scr_h / 448.0f;
         extra_stand(heroes_playing(), (int)mid - w / 2, (int)((float)scr_h * 0.19f), w, h, 0.0f);
     } else if (!b->in_play) {   /* between levels the hero (0xCA430: only the current hero shown) */
         char rel[48];
@@ -1139,15 +1227,20 @@ static void buy_draw(const FeBuy *b)                               /* 0x6E1E0 */
             fe3d_anim(fig, idle, 1, 0);
             demo_cur = idle;
         }
+        figure_at = 514.0f;
+        figure_with = 537.0f;
         figures_draw();
+        figure_at = 320.0f;
+        figure_with = 0.0f;
     }
-    screen2d_shift(page_shift());
+    const float k = view_natural ? screen2d_width() / 640.0f : 1.0f;     /* (view_wide: the lists' left edges where it has them) */
+    screen2d_shift(view_natural ? 0.0f : page_shift());
     {   /* (0x6E99E: highlightSelection (0xd06d0) of both lists with +0x590, choosing a move - the chosen row light blue,
            unless greyed out. Missing before: no row was lit) */
         FeMenu list = b->list, costs = b->costs;
         list.highlight = costs.highlight = b->in_list;
-        menu_list(&list, 0xa3, 0x9d);
-        menu_list(&costs, 0x189, 0x9d);
+        menu_list(&list, hud_gl_wide_x(0xa3, k), 0x9d);
+        menu_list(&costs, hud_gl_wide_x(0x189, k), 0x9d);
     }
     screen2d_shift(0);
     if (b->dialog >= BUY_DLG_CONFIRM && b->dialog <= BUY_DLG_SAVE)
@@ -1264,6 +1357,13 @@ static void cheat_text(const char *t, float x, float y, float w, uint32_t c)
     hud_gl_text_box(0, b, x + 1, y + 1, w, 25, 1, 4, 1, 0xff000000u);
     hud_gl_text_box(0, b, x, y, w, 25, 1, 4, 1, c);
 }
+/* on, off or done, at the right: a longer word ("Desligado") begins further left, inside the frame */
+static void cheat_state(const char *t, float y, uint32_t c)
+{
+    uint16_t b[64];
+    const float w = hud_gl_text_width_w(0, ascii16(b, 64, t)), over = w > 60 ? w - 60 : 0;
+    cheat_text(t, 450 - over, y, 60 + over, c);
+}
 static void cheats_draw(const FeOptions *o)
 {
     if (!o->cheats) return;
@@ -1275,8 +1375,8 @@ static void cheats_draw(const FeOptions *o)
         const uint32_t c = i == o->cheat_row ? 0xff4ddaf4u : 0xffffffffu;
         const int on = cheats_row_on(i, o->from_level);
         cheat_text(cheats_row_name(i), 180, y, 250, c);
-        if (on >= 0) cheat_text(on ? "On" : "Off", 450, y, 60, on ? 0xff4ddaf4u : 0xffb0b0b0u);
-        else if (i == o->cheat_used) cheat_text("Done", 450, y, 60, 0xff4ddaf4u);
+        if (on >= 0) cheat_state(on ? "On" : "Off", y, on ? 0xff4ddaf4u : 0xffb0b0b0u);
+        else if (i == o->cheat_used) cheat_state("Done", y, 0xff4ddaf4u);
         if (i == o->cheat_row && hud_gl_ui_texture(4)) screen2d_quad(hud_gl_ui_texture(4), 142, y - 3.0f, 174, y + 29.0f, 0, 0, 1, 1, 0xffffffffu, 1);
     }
     if (!o->from_level) cheat_text("The others: pause a level first", 180, y, 330, 0xffb0b0b0u);
@@ -1382,10 +1482,10 @@ static void opt_update(const FeOptions *o)                         /* 0x7A9C0 + 
     opt_voice[1].x = opt_voice[2].x = (int)(fe_settings.voices * 10.0f * 29.0f + 234.0f);
     if (!cheats_menu) opt_choice(7, 3, o->row == OPT_SOUND_MODE, fe_settings.sound_mode);
     else {
-        static uint16_t name[20], word[3][8];
-        opt_rate.wtext = ascii16(name, 20, "Frame Rate:");
+        static uint16_t name[32], word[3][24];
+        opt_rate.wtext = ascii16(name, 32, "Frame Rate:");
         opt_rate.argb = o->row == OPT_FRAMES ? 0xff77eaf8u : 0xff9c978cu;
-        opt[33].wtext = ascii16(word[0], 8, "Auto"); opt[34].wtext = ascii16(word[1], 8, "60"); opt[35].wtext = ascii16(word[2], 8, "30");
+        opt[33].wtext = ascii16(word[0], 24, "Auto"); opt[34].wtext = ascii16(word[1], 24, "60"); opt[35].wtext = ascii16(word[2], 24, "30");
         opt_choice(7, 3, o->row == OPT_FRAMES, fe_settings.frames);
         static uint16_t fname[24];
         opt_fps[0].wtext = ascii16(fname, 24, "FPS Counter:");
@@ -1627,6 +1727,13 @@ static void sl_draw(const FeSaveLoad *s, int save)                 /* 0x78100 / 
 /* ---- the results (ClGameModeEndMission) --------------------------------------------------------- */
 
 static HudSprite res[44];
+/* (view_wide) as buy_with; -1: the grades' knots, stretched as the picture, which has them too (under them, white) */
+static const int16_t res_with[44] = {
+    0, 532, 90, 532, 90, 0, 0, 327, 608, 327, 608,                  /* the picture, Continue, Replay, help, the level, the points */
+    -1, -1, -1, -1, -1, -1, -1, -1,                                 /* the four grades' knots (two layers) */
+    189, 299, 396, 477, 189, 299, 396, 477, 189, 299, 396, 477,     /* their helmets, names and counts */
+    560, 560, 560, 560, 560, 560, 560, 560, 560,                    /* the experience meter */
+    333, 333, 333, 333 };                                           /* the mission's experience and rating */
 static float res_fade;      /* the meters' cross-fade timer (the Xbox's +0x600) */
 static float res_rune;      /* the rune's share last frame (+0x3E0) */
 static float res_spark;     /* the spark's timer (+0x41C) */
@@ -1800,7 +1907,7 @@ static void res_draw(const FeResults *r)                           /* 0x71350 */
     if (!res_ready) res_setup();
     res_update(r);
     res_meter_fade(scr_dt);
-    hud_gl_draw(res, 44);
+    wide_draw(res, 44, res_with);
     if (r->dialog == RS_DLG_REPLAY || r->dialog == RS_DLG_SAVE)
         dialog_draw(r->dialog_text ? hud_string((uint32_t)r->dialog_text) : NULL, &r->yesno);
 }
@@ -1843,7 +1950,9 @@ static void su_draw(const FeStartup *s)
        (32, 328, 576, 60), 0xE in (32, 388, 576, 60) */
     screen2d_shift(page_shift());
     hud_gl_text_box(1, hud_string(0xd), 32, 32, 576, 416, 0, 0, 1, 0xffffffffu);
-    hud_gl_text_box(1, hud_string(0xf), 32, 328, 576, 60, 0, 0, 1, 0xffffffffu);
+    /* (0xF, Electronic Arts' own line, is not among the PS2 disc's strings: the Xbox's. Its box is higher than the Xbox's, about the
+       same middle: some languages need three lines) */
+    hud_gl_text_box(1, hud_string(0xf) ? hud_string(0xf) : hud_string_xbox(0xf), 32, 319, 576, 78, 0, 0, 1, 0xffffffffu);
     hud_gl_text_box(1, hud_string(0xe), 32, 388, 576, 60, 0, 0, 1, 0xffffffffu);
     screen2d_shift(0);
 }
@@ -1942,12 +2051,27 @@ static void pfx_stop(int id)
    Here the page has its full size, so neither */
 static int pfx_y(int y) { return (int)((float)y * (480.0f / 448.0f)); }
 
+/* (view_wide's screens) an effect where the stretched page has the piece it lies on, moved as that piece's records (buy_with,
+   res_with) - they are drawn with the page evenly k times as wide (pfx_draw) */
+static float wide_effect_x(int id, float x)
+{
+    const float k = wide_k();
+    if (k <= 1.0f || (fe_game.screen != FE_BUY && fe_game.screen != FE_END_MISSION)) return x;
+    static const int16_t on_res[8] = { 189, 299, 396, 477, 333, 333, 327, 560 };   /* the grades, the mission's lines, the level, the meter */
+    float a = id == 28 ? 90.0f : id == 29 ? 532.0f : 0.0f;                         /* Replay, Continue */
+    if (fe_game.screen == FE_END_MISSION) { if (id >= 0 && id < 8) a = on_res[id]; }
+    else if (id >= 14 && id <= 22) a = 346.0f;                                      /* the tabs */
+    else if (id == 23) a = 327.0f;                                                   /* the level */
+    else if (id == 24) a = 608.0f;                                                   /* the points */
+    if (a <= 0.0f) a = x;
+    return (x + hud_gl_wide_x(a, k) - a) / k;
+}
 static void pfx_start(int id)
 {
     pfx_stop(id);
     if (!fe_pd_from || !gt_pfx(id)->effect) return;
     float w[3];
-    fe3d_screen_point((float)fe_pfx[id].x, (float)fe_pfx[id].y, id < 39 ? 22.0f : 20.0f, w);
+    fe3d_screen_point(wide_effect_x(id, (float)fe_pfx[id].x), (float)fe_pfx[id].y, id < 39 ? 22.0f : 20.0f, w);
     w[0] *= 16.0f / 9.0f / 2.0f;        /* (the figures stand wider than asked, 1.5 for 1.33: not so the effects, which lie on the page: see pfx_y) */
     fe_pfx[id].handle = pfxdraw_effect_start_rot((uint32_t)gt_pfx(id)->effect, w,
                                                  gt_pfx(id)->turned ? 1.5707964f : 0.0f);
@@ -2079,7 +2203,7 @@ void fe_gl_render(int w, int h, float dt)
     }
     case FE_END_MISSION: {
         const FeResults *r = (const FeResults *)cur_state;
-        view_begin(448, 0, 0.5f, 1);    /* (these pages' pictures are 448 lines high) */
+        view_wide(448, 0);              /* (these pages' pictures are 448 lines high) */
         res_draw(r);
         pfx_draw();
         view_end();
@@ -2115,7 +2239,7 @@ void fe_gl_render(int w, int h, float dt)
     }
     case FE_BUY: {
         const FeBuy *b = (const FeBuy *)cur_state;
-        view_begin(448, 0, 0.5f, 1);
+        view_wide(448, 0);
         buy_draw(b);
         pfx_draw();
         view_end();

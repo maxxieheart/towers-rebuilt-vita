@@ -17,7 +17,11 @@ comparison tests). It is not a release target.
 ## Download
 
 A ready-made `LOTR.vpk` is on the [Releases page](https://github.com/maxxieheart/towers-rebuilt-vita/releases).
-**Version 1.9**, the latest, fixes experience adding up across levels, holes in Amon Hen's
+**Version 2.0**, the latest, keeps the difficulty in your saved games, makes Greek readable, opens
+menus without waiting, fills the wide screen with the shop and the results, lets the installer put your own disc's pictures on the bubble, the LiveArea and the trophies, and fixes
+crashes (Gandalf's and Sauron's bolts in Helm's Deep, Versus on Weathertop, going to the shop),
+Survival, rain on the lens, scorch marks and texts in about 25 languages.
+**Version 1.9** fixed experience adding up across levels, holes in Amon Hen's
 scenery after a cut-scene, the shop's highlighted row and the heroes' greeting on the hero choice.
 **Version 1.8** added an installer that makes the Vita's folder from your disc images,
 support for the European Xbox and PS2 discs, and 16 fixes to things the original does that were
@@ -173,8 +177,8 @@ run `cmake --build build/vita` again:
   crash in some circumstances; none was met.
 - **The build for a public download**: `-DLOTR_RELEASE=ON` at the configure step. It writes no log
   file and no console lines, and `game.txt` takes the players' words only (`novideo`, `mute`,
-  `heroes`, `subtitles`, `back-touch`, `stick-attack`, `no-hd`, `p2pad=N`, `LOTR_MSAA=N`); the tests'
-  words and switches are left out.
+  `heroes`, `subtitles`, `back-touch`, `stick-attack`, `no-hd`, `no-haze`, `no-blur`, `p2pad=N`,
+  `LOTR_MSAA=N`); the tests' words and switches are left out.
 - **The port's own pictures instead** (as in the download, nothing from the game):
   `python tools/release_art.py build/release_art`, copy `build/release_art/sce_sys` into
   `build/vita/`, then `python tools/vita_trophies.py build/vita/sce_sys --plain build/release_art/trophy`.
@@ -200,6 +204,32 @@ has the full table and the game's options. Saves go to `ux0:data/LOTR00002`. Eac
 log to `ux0:data/lotr/game-log.txt`.
 
 ## What's new in this port
+
+**In version 2.0**: saved games keep the difficulty (Easy, Normal or Expert; older saves keep the
+setting they have); Greek is readable (its letters were empty boxes, now drawn with EB Garamond);
+menus open without waiting (Options from a level's pause menu and the hero choice after the shop no
+longer read the 11 MB menu file from the card again, and switching the frame counter or changing
+options no longer freezes the game while the memory card wakes up); the shop and the results fill the
+whole wide screen in their natural shapes (the hero's face not stretched, the background's knots and
+level ring under their pieces, the effects and the shop's 3D hero with them); and the installer's new box *The game's pictures* makes your own `LOTR.vpk` with the trophy pictures, the
+LiveArea's background, the bubble and the start picture from your Xbox disc (install it before the
+game's first start, as the trophy pictures are set then, and keep it to yourself). Fixed: Survival
+chosen from the map right after loading a game no longer takes away Aragorn's moves, and Survival from
+the main menu runs on the difficulty chosen in the options (it was always Normal); a crash with many
+magic bolts as Gandalf or Sauron in Helm's Deep; a crash in Versus on Weathertop with Legolas or Gimli
+as player 1 (Weathertop is skipped for them); going from a level's results to the shop freed a
+texture while the graphics chip still copied a picture into it (a crash in Vita3K, a damaged picture
+at worst on a Vita); scenery left black in Amon Hen during some cut-scenes; rain drops on the lens
+that kept the colours of the moment they fell (the dark and orange discs in Helm's Deep's opening),
+now also cleared at a camera cut; scorch marks that did not fade in Vita3K; bonus films' subtitles
+kept inside their 4:3 picture; texts in about 25
+languages (missing or joined words, labels too wide for their box, menu words cut short, the letters
+Đ ð þ Þ, the legal notice's Electronic Arts line); Versus writes its trophy progress at the end of a
+round instead of at nearly every hit; a save is no longer lost when its last step fails; a film that
+cannot be opened no longer keeps 16 MB the next level then lacked; `game.txt`'s one-word comments, and
+`no-haze` / `no-blur` in the download; two reads past the end of a table and a particle mesh drawn
+from outside its data; and in the installer, a cut-off disc image, a broken-off download,
+half-converted films and a language pack whose letters it cannot draw are now reported.
 
 **In version 1.9**: each level's experience, kills and grades start from zero again (before, the
 results added up all the levels played so far, so a hero reached the top level after three levels);
@@ -439,7 +469,8 @@ This port stands on the work of many people. Thank you all.
   [BtbN's FFmpeg builds](https://github.com/BtbN/FFmpeg-Builds) (GPL) when films are wanted.
 - **[Uncial Antiqua](https://fonts.google.com/specimen/Uncial+Antiqua)** (Brian J. Bonislawsky, Astigmatic) and
   **[EB Garamond](https://github.com/octaviopardo/EBGaramond12)** (the EB Garamond Project Authors), SIL Open
-  Font License: the installer's lettering (`tools/installer/fonts/`).
+  Font License: the installer's lettering (`tools/installer/fonts/`), and EB Garamond the game's Greek letters
+  (`tools/lang_files.py`).
 - **[PyInstaller](https://pyinstaller.org/)**: makes the installer one program.
 - **[MSYS2](https://www.msys2.org/)**, **[CMake](https://cmake.org/)**, **Python** with
   **NumPy** and **Pillow**: the build and the tools.

@@ -587,8 +587,9 @@ static const HudGlyph *glyph_mark(const HudFont *F, unsigned c, unsigned *mark)
         k = (int)c - 0xE000;
         return k < F->xcount && F->xglyph[k].v1 > 0 ? &F->xglyph[k] : NULL;
     }
-    if (!g || g->advance > 0 || c < 0xc0 || c > 0xff) return g;
-    if (c >= 0xe0 && F->glyph[k - 0x20].advance > 0) return &F->glyph[k - 0x20];
+    /* (no advance, or an empty place 2 wide: the titles' fonts have that for the Icelandic letters, Vietnamese's crossed D among them) */
+    if (!g || g->advance > 2 || c < 0xc0 || c > 0xff) return g;
+    if (c >= 0xe0 && F->glyph[k - 0x20].advance > 2) return &F->glyph[k - 0x20];
     if (mark) *mark = (c & 0x10) ? over_d[c & 15] : over[c & 15];
     return &F->glyph[(uint8_t)plain[c - 0xc0] - F->first];
 }
@@ -600,6 +601,20 @@ static float advance(const HudFont *F, unsigned c)
     return g ? g->advance : 0;
 }
 
+/* The space in Japanese, Korean, Chinese and Thai has no width (a place where a line may break; the packs write the ones that show as 0xA0).
+   The port's own English words and numbers ("Slow motion", 23/12/26 01:03) have plain ones: between two of the font's own letters a
+   space keeps its width (no pack has one there), and a line may break at 0xA0 as well (the start-up page is written with those alone: one word, too
+   wide, and nothing was shown) */
+static int thin_space(const HudFont *F) { const HudGlyph *g = glyph(F, ' '); return g && g->advance <= 0 && g->advance0 > 0; }
+static float space_width(const HudFont *F, const uint16_t *start, const uint16_t *p)
+{
+    if (!thin_space(F)) return advance(F, ' ');
+    const uint16_t *l = p, *r = p;                      /* (the letters on both sides of it, or of several: "Cross: change   Circle: back") */
+    while (l > start && *l == ' ') l--;
+    while (*r == ' ') r++;
+    return *l > ' ' && *l < 0xE000 && *r > ' ' && *r < 0xE000 ? glyph(F, ' ')->advance0 : 0;
+}
+
 #define HUD_LINES 50
 typedef struct { float w; const uint16_t *s, *e; } HudLine;
 
@@ -608,16 +623,17 @@ static int split_lines(const HudFont *F, const uint16_t *p, float W, int wrap, H
     int n = 0;
     HudLine *cur = &L[0];
     cur->w = 0; cur->s = cur->e = p;
-    const uint16_t *word = p;
+    const uint16_t *word = p, *start = p;
+    const int thin = thin_space(F);
     float ww = 0;
     for (;; p++) {
         unsigned c = *p;
         if (c == 0) break;
         if (c == 0x0d) continue;
         if (c >= 0x20 && !glyph(F, c)) continue;
-        if (c == ' ' || c == '\n') {
-            float sw = advance(F, c);
-            if (wrap && cur->w + ww + sw > W) {   /* the word starts the next line */
+        if (c == ' ' || c == '\n' || (thin && c == 0xa0)) {
+            float sw = c == ' ' ? space_width(F, start, p) : advance(F, c);
+            if (wrap && cur->w + ww + sw > W && !(cur->w == 0 && ww > W)) {   /* the word starts the next line */
                 cur->e = word;
                 if (++n == HUD_LINES) return n;
                 cur = &L[n];
@@ -633,11 +649,12 @@ static int split_lines(const HudFont *F, const uint16_t *p, float W, int wrap, H
             }
         } else {
             ww += advance(F, c);
-            if (wrap && ww > W) { ww = 0; break; }   /* a word wider than the box: the text ends */
+            /* a word wider than the box: the text ends - but not with nothing shown (the port's: "Off" in Portuguese, "Impossible" in Russian) */
+            if (wrap && ww > W && (n > 0 || cur->w > 0)) { ww = 0; break; }
         }
     }
     if (cur->w != 0 || ww != 0) {
-        if (wrap && cur->w + ww > W) {
+        if (wrap && cur->w + ww > W && cur->w > 0) {
             cur->e = word;
             if (++n == HUD_LINES) return n;
             cur = &L[n];
@@ -703,14 +720,22 @@ void hud_gl_text_box(int font, const uint16_t *text, float x, float y, float w, 
     const HudFont *F = &hud_font[font];
     HudLine L[HUD_LINES];
     int n = split_lines(F, text, w, wrap, L);
-    float lh = (float)F->height, total = lh * (float)n, top = 0;
+    float lh = (float)F->height;
+    if (wrap && n > 1 && h < 2 * lh) n = split_lines(F, text, w, 0, L);     /* (room for one line: all of it on that one, over the box's sides) */
+    float total = lh * (float)n, top = 0;
     if (total < h) top = valign == 0 ? (float)(int)((h - total) / 2) : valign == 4 ? h - total : 0;
     float q[64 * 8];
     for (int i = 0; i < n; i++) {
         float ly = y + top + lh * (float)i;
         if (ly + lh - y > h) break;   /* only lines whose bottom is inside the box */
         float lx = x;
-        if (L[i].w < w) lx += halign == 0 ? (float)(int)((w - L[i].w) / 2) : halign == 2 ? w - L[i].w : 0;
+        if (L[i].w < w || wrap) lx += halign == 0 ? (float)(int)((w - L[i].w) / 2) : halign == 2 ? w - L[i].w : 0;
+        if (wrap && L[i].w > w) {           /* (over its box's sides, as above: kept on the screen - "Jogar de novo", the results'
+                                               Replay at the left edge, lost its J) */
+            const float left = -screen2d_shift_now(), right = screen2d_width() - screen2d_shift_now() - L[i].w;
+            if (lx > right) lx = right;
+            if (lx < left) lx = left;
+        }
         int k = 0, len = (int)(L[i].e - L[i].s);
         unsigned tex = F->tex;
         uint16_t seen[RTL_LINE];
@@ -735,7 +760,7 @@ void hud_gl_text_box(int font, const uint16_t *text, float x, float y, float w, 
             float *o = q + 8 * k;
             o[0] = lx; o[1] = ly; o[2] = lx + g->width; o[3] = ly + lh;
             o[4] = g->u0; o[5] = g->v0; o[6] = g->u1; o[7] = g->v1;
-            lx += g->advance;
+            lx += *c == ' ' ? space_width(F, lang_rtl ? c : text, c) : g->advance;
             if (++k == 64) { screen2d_quads(tex, q, k, shown_colour(argb)); k = 0; }
         }
         if (k) screen2d_quads(tex, q, k, shown_colour(argb));
@@ -753,16 +778,16 @@ float hud_gl_text_width_w(int font, const uint16_t *text)
 {
     if (!hud_gl_has_font(font) || !text) return 0;
     float w = 0;
-    for (; *text; text++) w += advance(&hud_font[font], *text);
+    for (const uint16_t *p = text; *p; p++) w += *p == ' ' ? space_width(&hud_font[font], text, p) : advance(&hud_font[font], *p);
     return w;
 }
 
 float hud_gl_text_width(int font, const char *text)
 {
     if (!hud_gl_has_font(font) || !text) return 0;
-    float w = 0;
-    for (const unsigned char *p = (const unsigned char *)text; *p; p++) w += advance(&hud_font[font], *p);
-    return w;
+    uint16_t t[256];
+    to_u16(text, t, 256);
+    return hud_gl_text_width_w(font, t);
 }
 
 void hud_gl_text(int font, const char *text, float x, float y, float w, float h, int halign, int valign,
@@ -932,6 +957,97 @@ void hud_gl_draw(const HudSprite *s, int n)
     screen2d_shift(0);
 }
 
+/* (the port's, on request) a 640-unit page across a wider screen with as little of it looking stretched as can be: its first record,
+   the page's picture (HUD_BOX8), keeps its natural width up to `keep` (the hero's face) and widens gradually from there to the
+   screen's edge (no seam: at `keep` the widening starts from nothing); every other record keeps its own size and goes where a
+   page stretched evenly by k would have it - a text by its alignment's point (left edge, middle, right edge), a picture by its
+   middle, an arc by its centre. Inside screen2d_begin, units of the screen's own width (screen2d_width() = 640 x k) */
+#define WIDE_FROM 160.0f
+#define WIDE_TO 260.0f
+/* the page's x on a page k times as wide (640 k across): the same up to WIDE_FROM (the hero's face, kept as it is), wider and wider up
+   to WIDE_TO, then evenly wider to the screen's edge */
+float hud_gl_wide_x(float x, float k)
+{
+    if (k <= 1.0f || x <= WIDE_FROM) return x;
+    const float r = WIDE_TO - WIDE_FROM, s = (640.0f * k - WIDE_TO + r * 0.5f) / (640.0f - WIDE_TO + r * 0.5f);
+    if (x <= WIDE_TO) { const float d = x - WIDE_FROM; return x + (s - 1.0f) * d * d / (2.0f * r); }
+    return WIDE_TO + (s - 1.0f) * r * 0.5f + s * (x - WIDE_TO);
+}
+
+/* records over a screen k times as wide as their page: its picture stretched as hud_gl_wide_x, the others in their own size where
+   the stretched picture has the page's x they go with (with[i]; -1 stretched with it) - the shop's and the results' (fe_gl.c) */
+void hud_gl_draw_wide(const HudSprite *s, int n, float k, const int16_t *with, int bottom)
+{
+    if (n <= 0) return;
+    HudSprite t[64];
+    if (n > 64) n = 64;
+    for (int i = 0; i < n; i++) t[i] = s[i];
+    const HudSprite *b = &s[0];
+    if (b->type == HUD_BOX8 && b->shown && b->w > 0) {
+        unsigned tex = 0;
+        float tw = 1, th = 1;
+        if (b->fe >= 1 && b->fe < HUD_TABLES && b->tex >= 0 && b->tex < tables[b->fe].size && tables[b->fe].tex[b->tex]) {
+            tex = tables[b->fe].tex[b->tex]; tw = (float)tables[b->fe].tw[b->tex]; th = (float)tables[b->fe].th[b->tex];
+        }
+        if (tex) {
+            screen2d_shift(0);
+            const float u1 = (float)b->tu / tw, v1 = (float)b->tv / th, x0 = (float)b->x, x1 = (float)(b->x + b->w);
+            const uint32_t c = shown_colour(b->argb);
+            enum { SLICES = 32 };
+            float px = x0, ux = hud_gl_wide_x(x0, k);
+            for (int i = 1; i <= SLICES; i++) {
+                const float x = x0 + (x1 - x0) * (float)i / SLICES, u = hud_gl_wide_x(x, k);
+                screen2d_quad(tex, ux, (float)b->y, u, (float)(b->y + b->h), (px - x0) / (x1 - x0) * u1, 0, (x - x0) / (x1 - x0) * u1, v1, c, 1);
+                px = x;
+                ux = u;
+            }
+            t[0].shown = 0;
+        }
+    }
+    for (int i = 0; i < n; i++) {
+        HudSprite *r = &t[i];
+        /* the "help" button and its word up into the lines in view (bottom: the last one), as hud_gl_draw does them on a page with
+           filled sides - by where the page has them, before they move */
+        const int help = r->y >= 426 && r->x >= 280 && r->x < 340 && r->h <= 40;
+        if (help && bottom < 462) r->y -= 462 - bottom;
+        const int a = with ? with[i] : 0;
+        if (a < 0 && !help) {               /* stretched with the picture: what lies on what it shows */
+            const int x0 = (int)lroundf(hud_gl_wide_x((float)r->x, k)), x1 = (int)lroundf(hud_gl_wide_x((float)(r->x + r->w), k));
+            if (r->type == HUD_CROP) {
+                r->crop[0] = (int)lroundf(hud_gl_wide_x((float)r->crop[0], k));
+                r->crop[2] = (int)lroundf(hud_gl_wide_x((float)r->crop[2], k));
+            }
+            r->x = x0;
+            r->w = x1 - x0;
+            continue;
+        }
+        float at;                           /* the page's x the record goes with: its own middle, or its text's edge */
+        switch (r->type) {
+        case HUD_TEXT:
+            at = r->align == 0 ? (float)r->x + (float)r->w * 0.5f : r->align == 2 ? (float)(r->x + r->w) : (float)r->x;
+            break;
+        case HUD_ARC: case HUD_ARC_TEX:
+            at = (float)r->x + ARC_AT;
+            break;
+        default:
+            at = (float)r->x + (float)r->w * 0.5f;
+            break;
+        }
+        if (a > 0) at = (float)a;
+        /* (the help button and its word in the middle of the screen, as on the other screens: where an evenly wider page has them) */
+        const int dx = (int)lroundf((help ? at * k : hud_gl_wide_x(at, k)) - at);
+        r->x += dx;
+        if (r->type == HUD_CROP) { r->crop[0] += dx; r->crop[2] += dx; }
+    }
+    const float was = shift_all;
+    const int filled = fill_sides;
+    shift_all = 0;
+    fill_sides = 0;
+    hud_gl_draw(t, n);
+    shift_all = was;
+    fill_sides = filled;
+}
+
 /* ---- the player's own HUD (element 1) ---------------------------------------------------------- */
 
 void hud_player_init(HudSprite s[HUD_PLAYER_RECORDS])
@@ -1066,16 +1182,19 @@ const uint16_t *hud_subs_tick(HudSubs *S, float t, float dt)
     return NULL;
 }
 
-void hud_subs_draw(const uint16_t *text, int type)
+/* a subtitle line across the whole screen, as hud_subs_draw_in draws it (drawSubtitleText, Xbox 0xDB830) */
+void hud_subs_draw(const uint16_t *text, int type) { hud_subs_draw_in(text, type, 0.0f, screen2d_width()); }
+/* the same in the part of the screen from x left, width across: a film in the 4:3 frame between bars keeps its lines in its picture */
+void hud_subs_draw_in(const uint16_t *text, int type, float left, float width)
 {
     if (!text || !*text) return;
     /* drawSubtitleText (Xbox 0xDB830): font 4, centred across, at the bottom of the box
        (margin, 55)-(640 - margin, 425), margin 32 (types 0, 1) or 96; black 2 units right and
-       down first, then white. On a wide screen the box keeps its margins from the edges. */
-    float m = type == 0 || type == 1 ? 32.0f : 96.0f, W = screen2d_width() - 2 * m;
+       down first, then white. On a wide screen the box keeps its margins from the edges (of the part given). */
+    float m = type == 0 || type == 1 ? 32.0f : 96.0f, W = width - 2 * m;
     int font = hud_gl_has_font(4) ? 4 : 1;      /* (the same letters: no level or menu is loaded while a film plays) */
-    hud_gl_text_box(font, text, m + 2, 57, W, 370, 0, 4, 1, 0xff000000u);
-    hud_gl_text_box(font, text, m, 55, W, 370, 0, 4, 1, 0xffffffffu);
+    hud_gl_text_box(font, text, left + m + 2, 57, W, 370, 0, 4, 1, 0xff000000u);
+    hud_gl_text_box(font, text, left + m, 55, W, 370, 0, 4, 1, 0xffffffffu);
 }
 
 /* ---- the game's strings (tag 900 "OBSS", startup's database 0) ------------------------------ */

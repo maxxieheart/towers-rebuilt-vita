@@ -87,7 +87,7 @@ typedef struct Prop {
     const uint8_t *diffuse_broken[4];/* +0x5a4 */
     const uint8_t *gloss_broken[4];  /* +0x5b4 */
     const uint8_t *static_data;      /* +0x5c4: the model in use (Init: +0x584's data) */
-    const uint8_t *stage_data[3];    /* +0x5c8 */
+    const uint8_t *stage_data[3];    /* +0x5c8 (prop_stage_data: with mesh_stage, which is -1 before the first) */
     const uint8_t *destroyed_data;   /* +0x5d4 */
     int32_t piece_particle;     /* +0x5d8: a particle on each piece (-1 = none) */
     float (*piece_matrix)[4][4];/* +0x5dc: the pieces' matrices (the destroyed model's parts) */
@@ -100,6 +100,9 @@ typedef struct Prop {
     int8_t pending_stage;       /* +0x5f2: the stage whose effects play (always 0 here) */
     float container_local[4][4];/* +0x3d0: its matrix relative to a ClContainer's owner */
 } Prop;
+
+/* the damage stage's data; with -1 (before the first) what the Xbox reads there: the word before the three, the model in use */
+static inline const uint8_t *prop_stage_data(const Prop *p) { return p->mesh_stage < 0 ? p->static_data : p->stage_data[p->mesh_stage]; }
 
 typedef struct {
     /* determineModulationColor (Xbox 0x90f60): the tint from the world's light under it */

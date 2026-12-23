@@ -251,6 +251,23 @@ of the code segment by 8 KB only when less than 8 KB would be left, so the data 
 later. Check: `arm-vita-eabi-readelf -lW build/vita/lotr_game`: the first LOAD is R E, the second
 starts at least 8 KB after it ends.
 
+## A texture deleted while its upload still ran: the stop at the shop (2026-12-23, gfx_gl.c)
+
+Vita3K went down every time the game went from a level's results screen to the shop (read violation at
+0xFFFFFFFFFFFFFFFF, the same build before the 1.91 fixes too), never when the shop was the first screen. Found by marking
+every step and by wrapping glGenTextures / glDeleteTextures (`-Wl,--wrap=`: who made and deleted each name; no name was
+deleted twice): it went down in the shop's first freeing of the results' 3D figures, in glDeleteTextures of a figure's
+1 x 1 grey texture. That texture's memory had been given out a moment after the results screen's buttons were loaded:
+`put_round_buttons` (hud_gl.c) uploads a menu's 32 x 32 DXT5 button and at once replaces it by the round one, deleting
+it. vitaGL copies a compressed level into its texture with an asynchronous GPU transfer (gpu_alloc_compressed_texture:
+sceGxmTransferCopy for power-of-two sides), and frees a texture that was never drawn at once (gpu_free_texture_data:
+its last frame "never" is older than FRAME_PURGE_FREQ), so the transfer went on writing into memory given to the next
+texture. On a real Vita the transfer is most likely done by then (nothing waits for it, though: at worst another
+texture's pixels); in Vita3K the deletion of the texture written over went down. Fix: `gfx_gl_texture_free` waits for
+the transfers since the last compressed upload (`sceGxmTransferFinish`, once) before it deletes. After it: the three
+levels with a shop, five levels with three shops and all 14 levels with eleven shops went through in Vita3K, the load
+times as before (10-40 ms waiting for the GPU a level).
+
 ## Compressed mip levels: the stop at level changes (2026-11-28, gfx_gl.c)
 
 The game program and the test app's tour stopped Vita3K now and then at a level change ("Read

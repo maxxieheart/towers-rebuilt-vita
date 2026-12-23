@@ -138,6 +138,21 @@ int main(int argc, char **argv)
     check(savegame_write(10) == SAVE_FAILED && savegame_read(-1) == SAVE_FAILED, "slots outside 0-9 refused");
     check(plat_save_write("../x.sav", "x", 1) != 0 && plat_save_write("a/b", "x", 1) != 0 &&
           plat_save_write("", "x", 1) != 0, "names with folders refused");
+
+    /* 5. the difficulty (the port's byte in the slot); a game saved before it had one leaves it as it is */
+    int kept = 1;
+    for (uint8_t d = 0; d < 3; d++) {
+        gcfg_set_difficulty(d);
+        gcfg_save_slot(2);
+        gcfg_init_curr_game_data();
+        gcfg_load_slot(2);
+        kept &= gcfg_difficulty() == d;
+    }
+    check(kept, "the difficulty comes back with the game");
+    save_slots[2][0x31d] = 0;
+    gcfg_set_difficulty(0);
+    gcfg_load_slot(2);
+    check(gcfg_difficulty() == 0, "an older game without one: as it was");
     for (int s = 0; s < SAVE_SLOTS; s++) savegame_delete(s);
 
     printf("%d checks, %d failed\n", checks, failed);

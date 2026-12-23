@@ -698,8 +698,7 @@ static void menu_part(int max_frames)
     size_t n = 0;
     uint8_t *mb = plat_file_load("xbox/UI/mainmenu.BFF", &n);
     if (!mb) { log_line("MENU: no xbox/UI/mainmenu.BFF (part skipped)"); return; }
-    int fe_ok = fe_gl_load(mb, n, 1) == 0;
-    plat_free(mb);
+    int fe_ok = fe_gl_load(mb, n, 1) == 0;  /* (mb kept until fe_gl_free) */
     static uint8_t *sb;   /* the Xbox startup: fonts, its own textures, and its strings for load / save (kept) */
     if (!sb) sb = plat_file_load("xbox/UI/startup.BFF", &n);
     else n = 0;
@@ -854,6 +853,7 @@ static void menu_part(int max_frames)
              (int)fe_game.results.shown[3], (int)fe_game.results.xp_given, fe_game.results.grade);
     fe_hooks.draw = NULL;
     fe_gl_free();
+    plat_free(mb);
     for (int k = 0; k < 15; k++) {
         int w, h;
         plat_video_drawable_size(&w, &h);

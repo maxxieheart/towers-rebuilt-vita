@@ -57,9 +57,9 @@ const int32_t *gt_buy_picture(int cls);
 const int32_t *gt_buy_combo(int combo);
 const int32_t *gt_buy_demo(int combo);
 
-/* the front-end particle control table (0x1B1668, 86 entries, as the start-up code 0x111EB0 -
+/* the front-end particle control table (0x1B1668, 85 entries, as the start-up code 0x111EB0 -
    0x1123FF leaves it): the effect, its place on the 640 x 480 screen, turned about x or not */
-#define GT_PFX 86
+#define GT_PFX 85
 typedef struct { int effect, x, y, turned; } GtPfx;
 const GtPfx *gt_pfx(int entry);
 

@@ -60,8 +60,13 @@ void survival_begin(int from_screen)
 {
     survival.on = 1;
     survival.back_to = from_screen;
-    if (from_screen == FE_MAIN_MENU) gcfg_init_curr_game_data();        /* (nobody's game: a new one, with all the skills: level_start) */
+    if (from_screen == FE_MAIN_MENU) {      /* (nobody's game: a new one, with all the skills: level_start; the difficulty as chosen in the options) */
+        const uint8_t keep = gcfg_difficulty();
+        gcfg_init_curr_game_data();
+        gcfg_set_difficulty(keep);
+    }
     survival.mission = gcfg_mission_file;
+    gcfg_prologue_again = 0;            /* (what is left for the map is not the prologue: fe_level_end) */
     gcfg_clear_respawn();
     gcfg_set_mission_file(12);
 }

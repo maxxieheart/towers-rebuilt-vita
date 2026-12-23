@@ -170,6 +170,12 @@ static int save_path(const char *name, const char *suffix, char *out, size_t siz
     return n < 0 || (size_t)n >= size ? -1 : 0;
 }
 
+/* a small settings file, written at once (on the Vita by a thread of its own, in plat_vita.c) */
+void plat_save_write_later(const char *name, const void *data, size_t bytes)
+{
+    if (plat_save_write(name, data, bytes) != 0) plat_log(PLAT_LOG_WARN, "save: %s could not be written", name);
+}
+
 int plat_save_write(const char *name, const void *data, size_t bytes)
 {
     char path[PLAT_PATH_MAX], tmp[PLAT_PATH_MAX];

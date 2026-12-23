@@ -25,6 +25,8 @@ FeCoop fe_coop = { 2, 1, 1, 1, 0, 0, 0, 0, 0, 0 };
 /* the arenas: the levels that are a place to fight in without their story (mission files) */
 const int fe_versus_arenas[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };   /* (the mission files; not 0, Isildur's) */
 const int fe_versus_arena_count = (int)(sizeof fe_versus_arenas / sizeof fe_versus_arenas[0]);
+/* Weathertop's files hold Aragorn and Isildur only (01weat1.bfl and .bfg have no hero: the match began without player 1 and crashed) */
+static int arena_has(int arena, int who) { const int h = FE_VS_BASE(who); return arena != 1 || (h != 2 && h != 3); }
 #define VS_ROW_Y(r) (FE_VS_ROW_Y(r) + 12)
 
 static int sfx(int id, float pan) { return fe_hooks.sfx ? fe_hooks.sfx(id, pan) : 0; }
@@ -236,6 +238,7 @@ static void versus_input(FeMainMenu *m, const FeInput *in)
     } else if (lr && m->vs_row != VS_ROW_START) {
         if (m->vs_row == VS_ROW_HERO) {
             { const int n = v->cast > 4 ? v->cast : 4; v->who[0] = (v->who[0] + lr + n) % n; }
+            if (!arena_has(v->arena, v->who[0])) v->arena = 2;
         } else if (m->vs_row == VS_ROW_HERO2) v->who[1] = (v->who[1] + lr + 1 + v->cast) % (1 + v->cast);
         else if (m->vs_row == VS_ROW_HERO3) v->who[2] = (v->who[2] + lr + 1 + v->cast) % (1 + v->cast);
         else if (m->vs_row == VS_ROW_HERO4) v->who[3] = (v->who[3] + lr + 1 + v->cast) % (1 + v->cast);
@@ -247,7 +250,8 @@ static void versus_input(FeMainMenu *m, const FeInput *in)
         else {
             int at = 0;
             for (int i = 0; i < fe_versus_arena_count; i++) if (fe_versus_arenas[i] == v->arena) at = i;
-            v->arena = fe_versus_arenas[(at + lr + fe_versus_arena_count) % fe_versus_arena_count];
+            do at = (at + lr + fe_versus_arena_count) % fe_versus_arena_count; while (!arena_has(fe_versus_arenas[at], v->who[0]));
+            v->arena = fe_versus_arenas[at];
         }
         move_sound();
     } else if (in->pressed & FE_BIT(FE_BTN_D)) {

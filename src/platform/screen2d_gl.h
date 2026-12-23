@@ -25,6 +25,7 @@ float screen2d_width(void);
 /* Add dx to every x drawn after this (until screen2d_begin or the next call): the HUD moves the
    pieces of the right side of its 640-unit layout to the right edge of a wider screen. */
 void screen2d_shift(float dx);
+float screen2d_shift_now(void);              /* the dx in use */
 /* A rectangle in 640 x 480 coordinates, colour r g b a (0..255). */
 void screen2d_rect(float x, float y, float w, float h, int r, int g, int b, int a);
 /* A textured box (x0, y0)-(x1, y1) in 640 x 480 coordinates with texture coordinates (u0, v0)-

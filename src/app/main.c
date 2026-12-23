@@ -301,6 +301,7 @@ static void fe_coop_set(int on)
 static void versus_leave(void)
 {
     if (!versus_match) return;
+    trophies_keep();
     versus_match = 0;
     second_wanted = versus_on = 0;
     second_think = NULL;
@@ -323,7 +324,7 @@ static int loading_screen_wanted;     /* game.txt "loading-screen": the loading 
 /* the release build (CMake LOTR_RELEASE) takes the players' words only: the tests' words and switches are left out */
 static int release_word(const char *t)
 {
-    static const char *const ok[] = { "novideo", "mute", "heroes", "subtitles", "back-touch", "stick-attack", "no-hd" };
+    static const char *const ok[] = { "novideo", "mute", "heroes", "subtitles", "back-touch", "stick-attack", "no-hd", "no-haze", "no-blur" };
     for (unsigned k = 0; k < sizeof ok / sizeof ok[0]; k++) if (!strcmp(t, ok[k])) return 1;
     return !strncmp(t, "p2pad=", 6) || !strncmp(t, "LOTR_MSAA=", 10);
 }
@@ -390,12 +391,14 @@ static void options_file(void)
     memcpy(txt, d, n);
     txt[n] = 0;
     plat_free(d);
+    /* (a comment, from a word that begins with # to its line's end, first: "#novideo" alone on a line took the next line with it) */
+    for (char *c = txt; *c;) {
+        if (*c == '#' && (c == txt || strchr(" \t\r\n", c[-1]))) while (*c && *c != '\n') *c++ = ' ';
+        else c++;
+    }
     char *tok[64];
     int k = 0;
-    for (char *t = strtok(txt, " \t\r\n"); t && k < 64; t = strtok(NULL, " \t\r\n")) {
-        if (t[0] == '#') { strtok(NULL, "\n"); continue; }
-        tok[k++] = t;
-    }
+    for (char *t = strtok(txt, " \t\r\n"); t && k < 64; t = strtok(NULL, " \t\r\n")) tok[k++] = t;
     plat_log(PLAT_LOG_INFO, "game.txt: %d words", k);
     option(tok, k);
     rate_fix = !getenv("LOTR_XBOX_RATES");   /* (falls and blast damage by time, not by frames: blast.h) */
@@ -709,7 +712,7 @@ static void fps_shown_keep(void)
 {
     if (fe_settings.fps == fps_written) return;
     fps_written = fe_settings.fps;
-    plat_save_write(FPS_FILE, fe_settings.fps ? "1" : "0", 1);
+    plat_save_write_later(FPS_FILE, fe_settings.fps ? "1" : "0", 1);       /* (the game does not wait for the card: a frame of 1.9 s) */
     plat_log(PLAT_LOG_INFO, "frame counter %s", fe_settings.fps ? "on" : "off");
 }
 static int pad_of(int game_button) { return game_button >= 0 && game_button < 32 ? pad_map[game_button] : -1; }
@@ -772,9 +775,9 @@ static void settings_save(void)
     int n = snprintf(t, sizeof t, "music %d sounds %d subtitles %d voices %d language %s frames %d replay %d textures %d buttons %d,%d,%d,%d,%d,%d,%d stick %d impossible %d\n", (int)(s->music * 100.0f + 0.5f), (int)(s->sfx * 100.0f + 0.5f), s->subtitles != 0,
                      (int)(s->voices * 100.0f + 0.5f), lang_code(fe_title_language), s->frames, s->replay, s->textures,
                      s->buttons[0], s->buttons[1], s->buttons[2], s->buttons[3], s->buttons[4], s->buttons[5], s->buttons[6], s->stick_attacks, gcfg_impossible_kept());
-    int r = plat_save_write(SETTINGS_FILE, t, (size_t)n);
-    if (r == 0) { settings_kept = *s; language_kept = fe_title_language; impossible_kept = gcfg_impossible_kept(); }
-    plat_log(r == 0 ? PLAT_LOG_INFO : PLAT_LOG_WARN, "settings %s: %.*s", r == 0 ? "kept" : "NOT kept", n - 1, t);
+    plat_save_write_later(SETTINGS_FILE, t, (size_t)n);                 /* (as FPS.CFG: the game does not wait for the card) */
+    settings_kept = *s; language_kept = fe_title_language; impossible_kept = gcfg_impossible_kept();
+    plat_log(PLAT_LOG_INFO, "settings kept: %.*s", n - 1, t);
 }
 static void pace(int sixty)
 {
@@ -1109,7 +1112,11 @@ static void play_film(const char *name)
             bard_film_cues_between(slash ? slash + 1 : base, cue_at, t);
             cue_at = t;
             if (lines) {
-                hud_subs_draw(hud_subs_tick(&subs, t, t > at ? t - at : 0.0f), 1);
+                const uint16_t *said = hud_subs_tick(&subs, t, t > at ? t - at : 0.0f);
+                /* (a film in the 4:3 frame between bars - the interviews, the making-of: its lines in its picture, as on the Xbox, not
+                   out over the bars) */
+                if (wide && sw > 700.0f) hud_subs_draw(said, 1);
+                else hud_subs_draw_in(said, 1, x0, 640.0f);
                 at = t;
             }
             screen2d_end();

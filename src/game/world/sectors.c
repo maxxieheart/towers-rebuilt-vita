@@ -307,6 +307,7 @@ static void walk(const float m[16], int s, const float view[4], uint8_t *seen, f
 }
 
 int world_portal_hero_sector = -1;
+int world_portal_eye_sector = -1;
 
 int world_portal_view(const float m[16], const float eye[3], int sector, uint8_t *seen, float (*rect)[4], int max)
 {
@@ -343,8 +344,14 @@ int world_portal_view(const float m[16], const float eye[3], int sector, uint8_t
        opening into his sector's space while its own sector is still the one it came from (02GATE2: the camera in sector 2's
        box and in sector 3's, the opening beside it off the screen - the rock of sector 3 over Gimli was left out, the sky
        showed through). Not any sector whose box holds the eye: see above (16ROHAN2's barn) */
-    int hs = world_portal_hero_sector;
-    if (hs >= 0 && hs < portal_sectors && hs != sector && nviews[hs] != -1) {
+    /* (the port's) the same from the sector of the floor under the camera (world_portal_eye_sector): a cut-scene's camera
+       is given its sector by the scene, which can be the neighbour's of the space it hangs in (13AMON1, the orcs running at
+       the seat: given 1, over 0's floor for two seconds) - the ground ahead stayed black until it crossed an opening. Only
+       this one sector, not every box holding the eye (16ROHAN2's barn, above) */
+    const int more[2] = { world_portal_hero_sector, world_portal_eye_sector };
+    for (int k = 0; k < 2; k++) {
+        int hs = more[k];
+        if (hs < 0 || hs >= portal_sectors || hs == sector || nviews[hs] == -1) continue;
         const float *b = sec_box[hs];
         if (eye[0] >= b[0] && eye[0] <= b[3] && eye[1] >= b[1] && eye[1] <= b[4] && eye[2] >= b[2] && eye[2] <= b[5]) {
             held = 1;

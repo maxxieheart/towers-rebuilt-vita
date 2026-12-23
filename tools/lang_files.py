@@ -17,12 +17,13 @@ Output, none of it in git:
   index.txt       a line a language, in the order they are offered: code, "rtl" or "-", the spoken lines' prefix on the Xbox disc
                   or "-", the name in English, the name in its own letters (the game's codes) - separated by tabs
   <code>.txt      "<hash, 8 hex digits><TAB><text>", sorted by the hash, UTF-8
-  <code>.glyphs   the pack's glyphs.bin as it is
+  <code>.glyphs   the pack's glyphs.bin, as it is but for letters that are only an empty box there (mended: all of the Greek ones)
   names.glyphs    tools/lang/names.glyphs as it is: the title's pictures of the names not in Latin letters
 """
 import json
 import os
 import re
+import struct
 import shutil
 import sys
 
@@ -99,12 +100,12 @@ def pack(folder):
         m = re.match(r"P:([^\t]+)\t(.+)$", line)   # (the recompilation's own menu words, by their English: the port asks for some)
         if m:
             t.setdefault(key(m[1]), m[2])
-    return t, own_letters(folder, t, name)
+    code = letter_codes(folder, t)
+    return t, own_letters(code, name), code
 
 
-def own_letters(folder, t, name):
-    """the language's name in the game's codes, or "" when a letter of it is not known: which code a letter has is seen where a
-    text of text.txt (plain letters) and of game.txt are equally long"""
+def letter_codes(folder, t):
+    """which code a letter has in the pack: seen where a text of text.txt (plain letters) and of game.txt are equally long"""
     code = {}
     for line in open(folder + "/text.txt", encoding="utf-8").read().splitlines():
         m = re.match(r"G([0-9A-F]{8})	(.*)$", line)
@@ -113,14 +114,100 @@ def own_letters(folder, t, name):
             for a, b in zip(m[2], g):
                 if ord(a) > 0xFF and 0xE000 <= ord(b) < 0xF900:
                     code.setdefault(a, b)
+    return code
+
+
+def own_letters(code, name):
+    """the language's name in the game's codes, or "" when a letter of it is not known"""
     out = "".join(c if ord(c) <= 0xFF else code.get(c, "?") for c in name)
     joined = any(0x600 <= ord(c) < 0x700 or 0x900 <= ord(c) < 0x980 for c in name)   # (Arabic, Hindi: a letter's form depends on its neighbours)
     return "" if "?" in out or joined else out
 
 
-def build(out, recomp, disc, names=None, log=print):
+# the game's four fonts by their line height: the baseline and the capitals' top, rows from the cell's top (as lang_names.py)
+SIZES = {22: (17, 5), 26: (20, 6), 40: (31, 9), 30: (23, 7)}
+
+
+def mended(b, code, font, log=None, name=""):
+    """a pack's glyphs.bin (the format: src/platform/hud_gl.c) with the letters drawn that are only an empty box in it: the packs'
+    letters outside the game's fonts are drawn with Lora, which has no Greek ones, so 56 of the Greek pack's 65 are the same box
+    (2026-12). code: which code each letter has; font: a font file with the letters (EB Garamond). A pack without boxes is not
+    changed. One with boxes that cannot be drawn (no Pillow, no font) is kept as it is, and log is told so (name: the language)"""
+    letter = {ord(c): a for a, c in code.items()}
+    try:                                                    # the pack's sizes and letters, and which are the box (no Pillow needed)
+        sizes, at, table = struct.unpack_from("<I", b, 4)[0], 8, []
+        for _ in range(sizes):
+            lh, count = struct.unpack_from("<II", b, at)
+            at += 8
+            glyphs, seen = [], {}
+            for _ in range(count):
+                first = at
+                c, kind = struct.unpack_from("<HB", b, at)
+                at += 4
+                if kind == 0:
+                    at += 4 + struct.unpack_from("<H", b, at + 2)[0] * lh
+                    if any(b[first + 8:at]):
+                        seen.setdefault(b[first + 4:at], []).append(c)
+                elif kind == 1:
+                    marks = b[at + 2]
+                    at += 3
+                    for _ in range(marks):
+                        at += 5 + b[at + 3] * b[at + 4]
+                else:
+                    at += 2
+                glyphs.append((c, b[first:at]))
+            box = next((set(cs) for cs in seen.values() if len(cs) >= 8), set())       # (other packs: 3 alike at the most)
+            table.append((lh, count, glyphs, box))
+    except (struct.error, IndexError):                      # (another format: as it is)
+        return b
+    boxed = [box & set(letter) for lh, _, _, box in table if lh in SIZES and box & set(letter)]
+    if not boxed:
+        return b
+
+    def unmended(why):
+        if log:
+            log("warning: %s: %d letters stay empty boxes in the game (in %d of its fonts) - %s"
+                % (name or "a language", len(set().union(*boxed)), len(boxed), why))
+        return b
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        return unmended("Pillow could not be loaded (python -I leaves out the packages installed for the user only: "
+                        "pip install pillow for this Python, or run it without -I)")
+    try:
+        out, drawn = b[:8], 0
+        for lh, count, glyphs, box in table:
+            out += struct.pack("<II", lh, count)
+            if box and lh in SIZES:
+                base, top = SIZES[lh]
+                f = None
+                for size in range(8, 80):                   # the size whose capitals are as high as the game's
+                    g = ImageFont.truetype(font, size)
+                    g.set_variation_by_axes([800])
+                    if -g.getbbox("H", anchor="ls")[1] > base - top + 1:
+                        break
+                    f = g
+            for c, g in glyphs:
+                if c in box and c in letter and lh in SIZES:
+                    x0, _, x1, _ = f.getbbox(letter[c], anchor="ls")
+                    x0, adv = int(min(x0, 0)), round(f.getlength(letter[c]))
+                    w = int(max(adv, x1) - x0)
+                    im = Image.new("L", (w, lh), 0)
+                    ImageDraw.Draw(im).text((-x0, base + 1), letter[c], font=f, fill=255, anchor="ls")
+                    g = struct.pack("<HBBHH", c, 0, 0, adv - x0, w) + im.tobytes()
+                    drawn += 1
+                out += g
+        return out if drawn else b
+    except OSError as e:
+        return unmended("the font %s could not be read (%s)" % (font, e))
+    except (NotImplementedError, AttributeError, ValueError) as e:
+        return unmended("the font could not be drawn at its weight with this Pillow (%s)" % e)
+
+
+def build(out, recomp, disc, names=None, log=print, font=None):
     """the language files into out; recomp: a folder holding twotowers/lang/ (and twotowers/tools/lang/languages.json);
-    disc: a folder holding xbox/ and (optional) ps2/files/ - without the PS2 disc the button-name texts are left out"""
+    disc: a folder holding xbox/ and (optional) ps2/files/ - without the PS2 disc the button-name texts are left out;
+    font: EBGaramond.ttf (mended)"""
     packs = recomp + "/twotowers/lang"
     xb = strings(disc + "/xbox/UI/startup.BFF")
     ps2 = disc + "/ps2/files/UI/STARTUP.BFF"
@@ -135,7 +222,7 @@ def build(out, recomp, disc, names=None, log=print):
     codes = [c for c in order if c in have] + [c for c in have if c not in order]
     index = []
     for code in codes:
-        t, name = pack("%s/%s" % (packs, code))
+        t, name, letters = pack("%s/%s" % (packs, code))
         info = open("%s/%s/info.txt" % (packs, code), encoding="utf-8").read()
         for i, s in ps.items():
             x = xb.get(i)
@@ -155,7 +242,8 @@ def build(out, recomp, disc, names=None, log=print):
                 f.write("%08x\t%s\n" % (k, t[k]))
         glyphs = "%s/%s/glyphs.bin" % (packs, code)
         if os.path.isfile(glyphs):
-            shutil.copyfile(glyphs, "%s/%s.glyphs" % (out, code))
+            with open("%s/%s.glyphs" % (out, code), "wb") as f:
+                f.write(mended(open(glyphs, "rb").read(), letters, font or ROOT + "/tools/installer/fonts/EBGaramond.ttf", log, code))
         index.append("%s\t%s\t%s\t%s\t%s" % (code, "rtl" if "rtl=1" in info else "-", VOICE.get(code, "-"),
                                              ENGLISH.get(code, code), name or ENGLISH.get(code, code)))
         log("%s %d texts" % (code, len(t)))

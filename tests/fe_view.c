@@ -173,8 +173,7 @@ int main(int argc, char **argv)
     printf("startup: %d fonts and textures, strings %s\n", got, hud_strings_find(st, stn) == 0 ? "found" : "missing");
     snprintf(path, sizeof path, "%s/UI/mainmenu.BFF", argv[1]);
     uint8_t *mm = load(path, &n);
-    if (!mm || fe_gl_load(mm, n, 1) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }
-    free(mm);
+    if (!mm || fe_gl_load(mm, n, 1) != 0) { fprintf(stderr, "no textures in %s\n", path); return 1; }   /* (mm kept until fe_gl_free) */
     printf("mainmenu: front-end textures loaded, GL error 0x%x\n", (unsigned)glGetError());
 
     fe_hooks.draw = fe_gl_hook;
@@ -275,6 +274,7 @@ int main(int argc, char **argv)
         plat_video_present();
     }
     fe_gl_free();
+    free(mm);
     hud_gl_free();
     plat_video_shutdown();
     return 0;

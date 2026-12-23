@@ -8,7 +8,8 @@
  *     wind vector x 1 (the strength factor is not decoded; 1 is an estimate).
  *   lens drops (ClLenseWater, rain levels): while the wind's strength m > 0.6 the rate is m x 60,
  *     afterwards it falls by 20 a second; each drop shows a blurred copy of the screen behind it
- *     (the game: a 128 x 128 copy; here a 9-tap blur of a full-size copy). */
+ *     (the game: a 128 x 128 copy; here a 9-tap blur of a full-size copy, on the Vita of the picture
+ *     shown last). */
 #ifndef LOTR_WEATHER_GL_H
 #define LOTR_WEATHER_GL_H
 
@@ -21,6 +22,7 @@ typedef struct {
     float *verts;                   /* x y z, rgba (4 bytes), u v: 6 floats-worth per vertex */
     int cap, n_lines, n_tris;       /* vertices */
     double last_eye[3];
+    float last_fwd[3];              /* (the Vita: a cut of the camera) */
     int have_last;
     int drawn_drops, drawn_droplets;
     /* wind (blows towards the camera; leans the rain) and, in rain levels during strong gusts,

@@ -15,6 +15,7 @@
 #include "world/object.h"
 #include "world/machine.h"
 #include "world/scene.h"
+#include "world/sound.h"
 #include "fx/pfx.h"
 
 #include <dirent.h>
@@ -134,6 +135,7 @@ int main(int argc, char **argv)
     }
     int frames = argc > 3 ? atoi(argv[3]) : 900;
     if (vm_init(0x400000) != 0) return 1;
+    sound_init();                       /* (as level.c does: world_load_level resets the sounds) */
     for (int i = 0; i < 512; i++) lua_lib[i] = stub_lib;
     machine_bindings_install();
     event_bindings_install();

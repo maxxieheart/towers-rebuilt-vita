@@ -61,6 +61,12 @@ static int arena_init(void)
     return 0;
 }
 
+/* given back when the player has returned all of it (also after a film that did not open: its 16 MB were missing to the next level) */
+static void arena_end(void)
+{
+    if (arena_now == 0 && !getenv("LOTR_MOVIE_KEEP")) { free(arena); arena = NULL; }   /* (tests: kept) */
+}
+
 static void *mem_alloc(void *arg, uint32_t align, uint32_t size)
 {
     (void)arg;
@@ -232,10 +238,11 @@ int plat_movie_open(const char *rel)
     /* the handle can look negative (Vita3K: an address such as 0x8b77cfc0); errors are 0x806Axxxx */
     if (P == 0 || ((uint32_t)P & 0xFFFF0000u) == 0x806A0000u) {
         plat_log(PLAT_LOG_ERROR, "movie: sceAvPlayerInit 0x%x", (unsigned)P);
+        arena_end();
         return -1;
     }
     int r = sceAvPlayerAddSource(P, path);
-    if (r < 0) { plat_log(PLAT_LOG_ERROR, "movie: %s: 0x%x", path, r); sceAvPlayerClose(P); return -1; }
+    if (r < 0) { plat_log(PLAT_LOG_ERROR, "movie: %s: 0x%x", path, r); sceAvPlayerClose(P); arena_end(); return -1; }
     snd_feed_reset();
     snd_output_start();
     open_ = 1; cur = -1; pw = ph = 0; logged_audio = 0; pictures = 0; idle_since = 0; warnings = 0;
@@ -318,6 +325,6 @@ void plat_movie_close(void)
     snd_feed_reset();
     plat_crumb("film: player closed");
     plat_log(PLAT_LOG_INFO, "movie: closed; player memory %u KB at most, %u KB still taken", arena_peak >> 10, arena_now >> 10);
-    if (arena_now == 0 && !getenv("LOTR_MOVIE_KEEP")) { free(arena); arena = NULL; }   /* (tests: kept) */
+    arena_end();
     open_ = 0; cur = -1;
 }

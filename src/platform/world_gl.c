@@ -1458,10 +1458,8 @@ static const char *DECAL_FS =
     "varying vec2 v_uv;\n"
     "void main()\n"
     "{\n"
-    "  float a = texture2D(u_tex, v_uv).a * u_alpha;\n"
-    "  if (a <= 0.0)\n"
-    "    discard;\n"
-    "  vec4 o = vec4(0.0, 0.0, 0.0, a);\n"
+    "  vec4 o = vec4(0.0, 0.0, 0.0, texture2D(u_tex, v_uv).a * u_alpha);\n"      /* (0 leaves the picture as it is: no discard.
+                                               With one the marks never faded in Vita3K, which loses the product that is tested) */
     FOG_FS_APPLY("o")
     "  gl_FragColor = o;\n"
     "}\n";

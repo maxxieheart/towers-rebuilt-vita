@@ -484,7 +484,12 @@ int level_start(const Bundle *b)
     /* parseBFFEntries, its deferred messages, finishParseBFFEntries */
     load_mark("hud");
     if (world_load_level(b) != 0) return -1;
-    if (!world.player) plat_log(PLAT_LOG_WARN, "level: no hero (respawn point %d)", actor_respawn_point);
+    if (!world.player) {        /* (nobody to play: back to the main menu instead of a crash in the camera) */
+        plat_log(PLAT_LOG_ERROR, "level: no hero (respawn point %d)", actor_respawn_point);
+        world_unload_level();
+        player_camera = NULL;
+        return -1;
+    }
     msg_handle_deferred();
     world_foreach(0x80000Eu, finish_one, NULL);
     world_foreach(0x0Au, finish_bounds, NULL);

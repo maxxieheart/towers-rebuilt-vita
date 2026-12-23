@@ -557,7 +557,7 @@ void prop_check_breakage(Prop *p, const EnemyRecord *e, int health)
 {
     Obj *o = &p->obj;
     if (!e) return;
-    if ((pf(p) & PROPF_DAMAGED) && !p->stage_data[p->mesh_stage]) {
+    if ((pf(p) & PROPF_DAMAGED) && !prop_stage_data(p)) {
         prop_set_damage_state(p, 1, 0);
         return;
     }
@@ -723,7 +723,7 @@ void prop_update(Obj *o, float dt)
     o->flags100 |= 0x10;
     int st = prop_state(p);
     if (st == 0) {
-        if (p->destroyed_data || p->stage_data[p->mesh_stage]) {
+        if (p->destroyed_data || prop_stage_data(p)) {
             float pressure = 0.0f, push[4] = { 0.0f, 0.0f, 0.0f, 1.0f }, damage = dt;
             float at[4] = { o->pos.x, o->pos.y, o->pos.z, p->coll.pos_w };
             damage = 0.0f;
